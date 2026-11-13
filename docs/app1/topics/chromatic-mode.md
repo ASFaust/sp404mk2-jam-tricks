@@ -238,6 +238,17 @@ entry), runs the two instructions and continues at `0x800D63D0` (`Pad_Trigger_co
 Until 2026-11-13 the limit ran only in the chromatic page's pad-down hook, so pattern
 playback and MIDI ignored the count, and their notes weren't counted for live presses either.
 
+**Pattern notes carry their mode.** The recorder sets bit 7 of a note byte when the sample was in
+MONO or LEGATO (`FUN_800226E0(pad)` = `(pad word 0x70 & 0x1F) >> 3` below 2; `PadEvent_Handle` →
+`0x800BD5A0`). `Pad_Trigger` reads it for pattern and step-input notes (types `0x14`/`0x17`,
+`uVar47`; `FUN_800D9360` always returns 1): set, the note steals every other note of the
+sample (mono); clear, only the same note. So a pattern replays the mode it was recorded in,
+and switching a sample from MONO to POLY didn't change its pattern (device test 2026-11-13).
+`chrom_limit_trigger` now rewrites that bit in `Pad_Trigger`'s argument (the caller's stack
+slot, read by Roland as `[sp, #0x254]`) from the sample's current mode, the same rule the
+recorder uses. LEGATO is read from the pad's current record by Roland already, so all three
+modes follow the setting during playback. The pattern data isn't changed.
+
 **Pitch base:** the pitch/speed panel's PITCH and FINE are pad params `0x73`/`0x74` (`0x6F` is
 ORIGINAL BPM). `Pad_Trigger` sets a chromatic note's pitch in **two** places:
 1. the parameter block for `Voice_Start` (`Pad_ReadParams` copies the pad's 0xAC-byte record;

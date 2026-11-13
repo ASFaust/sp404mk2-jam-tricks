@@ -184,9 +184,8 @@ static int chromatic_trigger(uint32_t t)
 /* Before a chromatic note starts: in POLY with a count, release the oldest notes of the
    sample until one more fits. Notes already releasing don't count; a note that's sounding
    already isn't limited (Roland handles playing it again). */
-static void limit_voices(int cpad, int32_t semi)
+static void limit_voices(int cpad, uint32_t word, int32_t semi)
 {
-    uint32_t word = pending() && cpad == Param_Get(PARAM_STORE, 0xC1, -1) ? PENDING_WORD : pad_word(cpad);
     if (((word & MODE_MASK) >> MODE_SHIFT) != MODE_POLY)
         return;
     int limit = poly_voices(word);
@@ -223,9 +222,21 @@ static void limit_voices(int cpad, int32_t semi)
     }
 }
 
-/* From hook_pad_trigger (hooks.S), with Pad_Trigger's type, pad and note byte (its sixth
-   argument), before Roland's Pad_Trigger runs. */
-void chrom_limit_trigger(int type, int pad, uint32_t note)
+/* The sample's pad word: our last write while the parameter task may not have applied it. */
+static uint32_t sample_word(int cpad)
+{
+    return pending() && cpad == Param_Get(PARAM_STORE, 0xC1, -1) ? PENDING_WORD : pad_word(cpad);
+}
+
+/* From hook_pad_trigger (hooks.S), before Roland's Pad_Trigger runs: its type, pad and the
+   address of its note byte argument (the sixth, in the caller's frame).
+
+   Pattern notes carry the mode they were recorded in: the recorder sets bit 7 of the note byte
+   when the sample was in MONO or LEGATO (FUN_800226E0 < 2), and Pad_Trigger plays a pattern
+   or step-input note (0x14, 0x17) with that bit set as mono, stealing every other note of the
+   sample. We set the bit from the sample's current mode instead, so a pattern follows the
+   setting as it is now. (Roland reads LEGATO from the pad's current record already.) */
+void chrom_limit_trigger(int type, int pad, volatile uint32_t *note)
 {
     if (!chrom_voices)
         return;
@@ -234,10 +245,17 @@ void chrom_limit_trigger(int type, int pad, uint32_t note)
             return;
         int cpad = Param_Get(PARAM_STORE, 0xC1, -1);
         if (cpad >= 0)
-            limit_voices(cpad, SEMIS_TRIGGER[pad % 16] - CHROM_OFFSET);
+            limit_voices(cpad, sample_word(cpad), SEMIS_TRIGGER[pad % 16] - CHROM_OFFSET);
     } else if (type == TRIG_PATTERN || type == TRIG_MIDI || type == TRIG_STEP) {
-        if (pad >= 0)                           /* sext7(note) - 13, as Pad_Trigger decodes it */
-            limit_voices(pad, ((int32_t)(note << 25) >> 25) - 13);
+        if (pad < 0)
+            return;
+        uint32_t word = sample_word(pad), n = *note;
+        if (type != TRIG_MIDI) {
+            int mode = (int)((word & MODE_MASK) >> MODE_SHIFT);
+            n = mode == MODE_POLY ? n & ~0x80u : n | 0x80u;
+            *note = n;
+        }
+        limit_voices(pad, word, ((int32_t)(n << 25) >> 25) - 13);  /* sext7(note) - 13 */
     }
 }
 
