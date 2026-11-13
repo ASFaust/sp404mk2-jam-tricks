@@ -268,6 +268,10 @@ def chrom_voices(sym):
          bytes.fromhex("dff800f0") + word(sym["hook_voice_set_param"] | 1),
          "Voice_SetParam: first 4 instructions -> 'ldr.w pc, [pc]' + hook_voice_set_param "
          "(chromatic notes get the pad's PITCH/FINE; voice_set_param_orig runs the 4 and returns)"),
+        (0x800D63C8, bytes.fromhex("2de9f04fadf50b7d"),
+         bytes.fromhex("dff800f0") + word(sym["hook_pad_trigger"] | 1),
+         "Pad_Trigger: 'push.w {r4-r11, lr}; sub.w sp, #0x22c' -> 'ldr.w pc, [pc]' + hook_pad_trigger "
+         "(POLY voice limit for every chromatic note: pressed, pattern, MIDI; then those two and on)"),
     ]
     for addr in (0x800D71BA, 0x800D72CE):
         changes.append((addr, PITCH_BASE_ORIGINAL, assemble_at(addr, PITCH_BASE_NEW),

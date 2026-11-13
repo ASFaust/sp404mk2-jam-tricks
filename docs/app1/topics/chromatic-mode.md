@@ -219,13 +219,24 @@ first (stuck at LEGATO/MONO/POLY 2, mode not applied). Now each step writes the 
 once and keeps a copy (`CHROM_RAM`, `app1/payload/ram.h`) that later steps and the limit use for a
 second, while the store may still be behind.
 
-**The limit:** before Roland's `ChromPage_OnPadDown`, if the chromatic pad is in POLY with a count and
-the sample already plays N notes, the oldest is released with `Voice_Release(slot, 0xC)` (as
-a second press would), repeatedly until one fits. A slot counts when its state word is 1
-(2 is an Ensemble note's second slot), its trigger type (`+0x2C`) is 0xC, its voice plays the
-chromatic pad (`voice + 0x14274`) and isn't stopping already (`voice + 0x1439C`). Oldest =
-smallest start number (`slot + 0x14`, from `g_voice_seq`). Pressing a note that already
-sounds (`slot + 0x4C` = the note) doesn't steal: Roland handles that itself.
+**The limit:** at the entry of Roland's `Pad_Trigger` (`0x800D63C8`), where every chromatic note
+starts: pressed on the chromatic page (trigger type `0xC`, the sample is param `0xC1`), from a
+pattern (`0x14`), from MIDI (`0x16`) or step input (`0x17`), the sample being the pad argument
+and the note `sext7(note byte) − 13`. If the sample is in POLY with a count and already plays N
+notes, the oldest is released with `Voice_Release(slot, its own trigger type)`, repeatedly until
+one fits. A slot counts when its state word is 1 (2 is an Ensemble note's second slot), its trigger
+type is one of those four, its voice plays the sample (`voice + 0x14274`) and isn't stopping
+already (`voice + 0x1439C`). Oldest = smallest start number (`slot + 0x14`, from `g_voice_seq`).
+Playing a note that already sounds (`slot + 0x4C` = the note) doesn't steal: Roland handles that
+itself. The count is read when each note starts, so changing it while a pattern plays applies to
+its next notes.
+
+The hook: `Pad_Trigger`'s first 8 bytes (`push.w {r4-r11, lr}; sub.w sp, sp, #0x22C`, nothing
+PC-relative, no branch into them) → `ldr.w pc, [pc]` + `hook_pad_trigger` (`hooks.S`), which calls
+`chrom_limit_trigger(type, pad, note byte)` (the note byte is the sixth argument, `[sp, #4]` at
+entry), runs the two instructions and continues at `0x800D63D0` (`Pad_Trigger_cont`).
+Until 2026-11-13 the limit ran only in the chromatic page's pad-down hook, so pattern
+playback and MIDI ignored the count, and their notes weren't counted for live presses either.
 
 **Pitch base:** the pitch/speed panel's PITCH and FINE are pad params `0x73`/`0x74` (`0x6F` is
 ORIGINAL BPM). `Pad_Trigger` sets a chromatic note's pitch in **two** places:
@@ -250,7 +261,6 @@ note alone. Patterns and MIDI out also carry the plain note (`PadEvent_Handle`).
 also reach `0x800D71BA`/`0x800D72CE` and the `Voice_SetParam` calls at `0x800D73CC`), so a
 pattern plays at the pad's current PITCH/FINE.
 
-Open: MIDI-triggered chromatic notes aren't limited (only pad presses).
 
 ## Wider notes in patterns (2026-11-13)
 

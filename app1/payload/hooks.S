@@ -91,6 +91,28 @@ voice_set_param_orig:
 
         .ltorg
 
+/* Roland's Pad_Trigger (0x800D63C8), whose first 8 bytes ('push.w {r4-r11, lr};
+   sub.w sp, sp, #0x22c') the chrom-voices patch replaced with a jump here: first the voice
+   limit (chrom.c chrom_limit_trigger(type, pad, note byte)), then those two instructions,
+   then Roland's code from 0x800D63D0 with every register and stack argument as it came.
+   Arguments: r0 ctx, r1 type, r2 pad, r3, then on the stack: [sp] 5th, [sp+4] the note byte
+   (6th, which Roland reads as [sp, #0x254] after its push and sub), [sp+8] 7th. */
+        .global hook_pad_trigger
+        .thumb_func
+hook_pad_trigger:
+        push    {r0-r3, r12, lr}            @ six words: stack stays 8-byte aligned
+        mov     r0, r1                      @ type
+        mov     r1, r2                      @ pad
+        ldr     r2, [sp, #28]               @ the note byte: 24 bytes pushed + 4
+        bl      chrom_limit_trigger
+        pop     {r0-r3, r12, lr}
+        push.w  {r4, r5, r6, r7, r8, r9, r10, r11, lr}
+        sub.w   sp, sp, #0x22c
+        ldr     r12, =imp_Pad_Trigger_cont  @ r12 is free here (AAPCS: may change at a call)
+        ldr.w   pc, [r12]
+
+        .ltorg
+
 /* Roland's Audio_RxHandler (ITCM 0x1CA80), whose first 14 bytes the tuner patch replaced with
    a jump to hook_audio_rx (pitch.c): do what they did here, then continue at 0x1CA8E. The last
    two built r0 = g_param_store with movw/movt; that address differs between releases, so it

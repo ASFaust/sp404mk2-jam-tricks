@@ -8,8 +8,8 @@
  * else uses: 0 (every existing project) means no limit, as Roland's POLY, and 1..7 mean
  * 8..2 voices (9 - value). The wheel steps LEGATO, MONO, POLY 2 ... POLY 8, POLY inf;
  * REMAIN alone only shows the setting (Roland's cycle is off). When
- * a pad starts a note and the chromatic sample already plays that many notes, the oldest is
- * released like a second press would.
+ * a chromatic note starts (pressed, from a pattern or from MIDI) and the sample already plays
+ * that many notes, the oldest is released.
  *
  * Parameter writes are asynchronous: Param_Set posts a message that PARAM_TASK (priority 31)
  * applies later, so a read right after a write still sees the old word. We write the whole
@@ -164,25 +164,34 @@ static int voices_on_key(void *page, int key)
     return 0;
 }
 
-/* ---- the limit ---- */
+/* ---- the limit ----
+   Every chromatic note starts in Roland's Pad_Trigger: a press on the chromatic page (trigger
+   type 0xC: the grid pad, the sample is param 0xC1), and notes from patterns and MIDI (0x14,
+   0x16, 0x17: the sample's pad, the note byte 0x80 | semi + 13 in the 7-bit form of the
+   wide-notes change). The chrom-voices patch sends Pad_Trigger here first (hooks.S
+   hook_pad_trigger), so the sample's POLY count holds for all of them, and a change of the
+   count applies to the next note, recorded or played. */
 
-/* Before a chromatic pad starts its note: in POLY, release the oldest notes of the chromatic
-   sample until one more fits. Notes already releasing don't count; a note that's sounding
-   already isn't limited (Roland handles pressing it again). */
-static void limit_voices(int pad)
+#define TRIG_PATTERN 0x14
+#define TRIG_MIDI 0x16
+#define TRIG_STEP 0x17
+
+static int chromatic_trigger(uint32_t t)
 {
-    if (!Param_Get(PARAM_STORE, 0xBF, -1))      /* chromatic mode off */
-        return;
-    int cpad = Param_Get(PARAM_STORE, 0xC1, -1);
-    if (cpad < 0)
-        return;
-    uint32_t word = pending() ? PENDING_WORD : pad_word(cpad);
+    return t == TRIG_CHROMATIC || t == TRIG_PATTERN || t == TRIG_MIDI || t == TRIG_STEP;
+}
+
+/* Before a chromatic note starts: in POLY with a count, release the oldest notes of the
+   sample until one more fits. Notes already releasing don't count; a note that's sounding
+   already isn't limited (Roland handles playing it again). */
+static void limit_voices(int cpad, int32_t semi)
+{
+    uint32_t word = pending() && cpad == Param_Get(PARAM_STORE, 0xC1, -1) ? PENDING_WORD : pad_word(cpad);
     if (((word & MODE_MASK) >> MODE_SHIFT) != MODE_POLY)
         return;
     int limit = poly_voices(word);
     if (limit == 0)                             /* POLY inf */
         return;
-    int32_t semi = SEMIS_TRIGGER[pad % 16] - CHROM_OFFSET;
     uint32_t skip = 0;                          /* slots Voice_Release didn't stop */
 
     for (int round = 0; round < 32; round++) {
@@ -191,7 +200,7 @@ static void limit_voices(int pad)
         for (int i = 0; i < 32; i++) {
             uint32_t slot = VOICE_SLOTS + (uint32_t)i * SLOT_SIZE;
             uint32_t voice = REG(slot);
-            if (REG(REG(slot + 4)) != 1 || !voice || REG(slot + 0x2C) != TRIG_CHROMATIC
+            if (REG(REG(slot + 4)) != 1 || !voice || !chromatic_trigger(REG(slot + 0x2C))
                     || REG(voice + 0x14274) != (uint32_t)cpad || REG(voice + 0x1439C) != 0
                     || (skip & (1u << i)))
                 continue;
@@ -207,10 +216,28 @@ static void limit_voices(int pad)
         if (count < limit || oldest < 0)
             return;
         uint32_t slot = VOICE_SLOTS + (uint32_t)oldest * SLOT_SIZE;
-        Voice_Release(slot, TRIG_CHROMATIC);
+        Voice_Release(slot, (int)REG(slot + 0x2C));     /* as a release of that note would */
         uint32_t voice = REG(slot);
         if (!voice || REG(voice + 0x1439C) == 0)    /* not marked as stopping: don't retry */
             skip |= 1u << oldest;
+    }
+}
+
+/* From hook_pad_trigger (hooks.S), with Pad_Trigger's type, pad and note byte (its sixth
+   argument), before Roland's Pad_Trigger runs. */
+void chrom_limit_trigger(int type, int pad, uint32_t note)
+{
+    if (!chrom_voices)
+        return;
+    if (type == TRIG_CHROMATIC) {
+        if (!Param_Get(PARAM_STORE, 0xBF, -1))  /* chromatic mode off: an ordinary pad */
+            return;
+        int cpad = Param_Get(PARAM_STORE, 0xC1, -1);
+        if (cpad >= 0)
+            limit_voices(cpad, SEMIS_TRIGGER[pad % 16] - CHROM_OFFSET);
+    } else if (type == TRIG_PATTERN || type == TRIG_MIDI || type == TRIG_STEP) {
+        if (pad >= 0)                           /* sext7(note) - 13, as Pad_Trigger decodes it */
+            limit_voices(pad, ((int32_t)(note << 25) >> 25) - 13);
     }
 }
 
@@ -232,9 +259,7 @@ void hook_chrom_pad_down(void *page, int pad, int arg)
 {
     if (chrom_layout)
         inkey_update();
-    if (chrom_voices)
-        limit_voices(pad);
-    ChromPage_OnPadDown(page, pad, arg);
+    ChromPage_OnPadDown(page, pad, arg);        /* the voice limit runs in Pad_Trigger */
 }
 
 /* ---- pitch base: the pad's PITCH/FINE under every chromatic note ----

@@ -59,7 +59,8 @@ PUBLIC = {
                    "FINE now tune its chromatic notes.",
         "text": "In chromatic mode, hold REMAIN and turn VALUE to choose LEGATO, MONO, POLY 2 to "
                 "POLY 8 voices, or unlimited POLY. With a voice count, the oldest note stops when "
-                "you play one more. A good companion to VARI Plus: if pads stop responding in "
+                "one more starts, whether you play it, a pattern plays it or it comes in over "
+                "MIDI. The setting belongs to the sample. A good companion to VARI Plus: if pads stop responding in "
                 "chromatic mode, too many voices are asking for more CPU than there is, and a "
                 "voice limit fixes that.\n\n"
                 "This patch also changes how chromatic notes are pitched. Stock firmware ignores "

@@ -291,6 +291,7 @@ def read_imports():
 IMPORT_RULES = {
     "Voice_SetParam_cont": {"from": "Voice_SetParam", "add": 8},
     "Audio_RxHandler_cont": {"from": "0001CA80", "add": 0xF},
+    "Pad_Trigger_cont": {"from": "800D63C8", "add": 9},
     "VersionText_cont": {"from": "8014B13E", "add": 0xF},
     "App1Line_cont": {"from": "800F7416", "add": 0x21},
     # Three page handlers are identical apart from their (masked) addresses: take page 93's
@@ -374,6 +375,7 @@ TEMPLATES = {
     0x800F8268: {"at": ["800F8222", 0x46], "old": "mask"},    # replaced: its addresses needn't match
     0x800DBDC4: {"old": "mask"},                # Roland's two bl offsets: replaced, not checked
     0x800A2C98: {"at": ["Voice_SetParam", -1], "new": jump_via_word},
+    0x800D63C8: {"new": jump_via_word},
     # the movw/movt must build this release's g_param_store: audio_rx_orig loads it from the imports
     0x0001CA80: {"old": [{"hex": "f0b581b00446"}, {"mov32": [0, ["g_param_store", 0]]}], "new": jump_via_word},
     # version mark: 'ldr.w pc, [pc, #4]', nop, then the word (aligned); the movw/movt are replaced

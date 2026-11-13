@@ -95,7 +95,8 @@
     X(VersionText_cont,             0x8014B14D) \
     X(App1Line_cont,                0x800F7437) \
     /* chromatic mode, continued (inkey.c) */ \
-    X(g_chrom_semis_record,         0x80050EE0) /* the pad event handler's copy: notes sent to MIDI and patterns */
+    X(g_chrom_semis_record,         0x80050EE0) /* the pad event handler's copy: notes sent to MIDI and patterns */ \
+    X(Pad_Trigger_cont,             0x800D63D1) /* after the 8 bytes chrom-voices replaces */
 
 #define IMPORTS_MAGIC 0x31504D49        /* "IMP1": then the entry count, then the entries */
 
