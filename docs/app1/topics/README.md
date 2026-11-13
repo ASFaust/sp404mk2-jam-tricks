@@ -1,5 +1,6 @@
 # APP1 findings
 
+- [Audio routing](audio-routing.md)
 - [Chromatic mode](chromatic-mode.md)
 - [Cpu meter](cpu-meter.md)
 - [Custom pages](custom-pages.md)

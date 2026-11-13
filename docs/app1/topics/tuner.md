@@ -87,6 +87,10 @@ eight. Decision: tune from word 0 and don't mute anything for now.
 
 ## Looking for the dry input (2026-11-13)
 
+See [audio-routing.md](audio-routing.md) first: INPUT SETTING's ROUTING (`Resample_Routing`,
+BMC parameter 92) switches what comes back on word 0 between the mix and the input alone
+(ExtIn). That is the most likely way to tune from the input without the pads.
+
 The tuner listens to the mix (word 0), so it hears the input FX and anything playing. The probe
 above only ever ran on the tuner page, where the recorder is idle. The open question is
 whether the BMC sends the dry input in some other state, e.g. sampling standby or while
