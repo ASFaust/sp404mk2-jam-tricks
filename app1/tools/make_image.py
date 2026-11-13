@@ -341,9 +341,20 @@ def cpu_meter(sym):
     return [
         (0x0000E2D0, bytes.fromhex("f02010b5f6f785fa"), bytes.fromhex("dff800f0") + word(sym["hook_idle"] | 1),
          "Kernel_IdleWait (ITCM): 'movs r0, #0xf0; push; bl' -> 'ldr.w pc, [pc]' + address of hook_idle"),
+        (sym["meter_cpu"], b"\0", b"\1", "payload flag meter_cpu: CPU meter on"),
+    ] + panel_hook(sym)
+
+
+def panel_hook(sym):
+    return [
         (0x8021D018, word(0x80072CF1), word(sym["hook_panel_event"] | 1),
-         "panel task vtable slot 0x20 (event handler) -> hook_panel_event (meter on its tick)"),
+         "panel task vtable slot 0x20 (event handler) -> hook_panel_event (meters on its tick)"),
     ]
+
+
+def rx_meter(sym):
+    """Levels of the 16 receive channels at the right edge of every screen (meter.c)."""
+    return [(sym["meter_rx"], b"\0", b"\1", "payload flag meter_rx: receive meter on")] + panel_hook(sym)
 
 
 # Custom pages (app1/payload/page.c): the record of page id 93 (16 bytes per id at 0x801F8F74)
@@ -423,6 +434,8 @@ PATCHES = [
           warning=CHROM_VOICES_WARNING),
     Patch("cpu-meter", "CPU meter: load on the top pixel row, playing voices on the bottom row",
           "docs/app1/topics/cpu-meter.md", cpu_meter, experimental=True, payload=True, diagnostic=True),
+    Patch("rx-meter", "Receive meter: levels of the 16 audio channels from the BMC, right edge of every screen",
+          "docs/app1/topics/tuner.md", rx_meter, experimental=True, payload=True, diagnostic=True),
     Patch("vari4-stretch", "Time stretch: a 4th VARI option with a better stretcher",
           "docs/app1/topics/time-stretch.md", vari4_stretch,
           experimental=True, payload=True, warning=VARI4_WARNING),

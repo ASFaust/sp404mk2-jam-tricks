@@ -10,6 +10,12 @@
  *
  * The payload has no writable globals, so the meter's words live in METER_RAM (ram.h).
  * See METER_RAM in hooks.S too.
+ *
+ * Receive meter (patch "rx-meter", docs/app1/topics/tuner.md): the same tick draws, at the
+ * right edge of every screen, the level of all 16 channels the audio task receives from the
+ * BMC (8 stereo words), and marks the word the recorder takes. To find out whether the dry
+ * instrument input reaches us in some mode (sampling standby, recording, resampling).
+ * Each patch sets its flag; both share hook_panel_event.
  */
 #include <stdint.h>
 
@@ -37,6 +43,10 @@
 #define DRAW_CTX   REG(IMP(g_icon_draw_ctx))    /* word 0 = the screen's surface */
 #define VOICE_SLOTS IMP(g_voice_slots)          /* 32 x 0x58 bytes */
 #define VARI_PLUS  3
+
+/* Feature flags, 0 here; make_image.py writes 1 into the image for the patches chosen. */
+const volatile uint8_t meter_cpu = 0;           /* cpu-meter */
+const volatile uint8_t meter_rx = 0;            /* rx-meter */
 
 #define INK_ON     0xFFFFFFu                    /* as Roland draws pictures (respects inversion) */
 #define INK_OFF    0x000000u
@@ -166,11 +176,113 @@ static void meter_update(void)
     draw(smooth / 16, peak, 1);
 }
 
+/* ---- receive meter ----
+   eDMA channel 4 fills g_audio_rx_buf: two halves of 64 frames of 8 words, each word a stereo
+   pair (left in the high half), as Audio_RxHandler (ITCM 0x1CA80) reads it. Every 100 ms the
+   peak of each channel over the whole buffer (2.7 ms of audio, both halves) gives a bar. */
+
+#define RX_BUF     ((const volatile int32_t *)IMP(g_audio_rx_buf))
+#define RX_WORDS   (2 * 64 * 8)
+#define REC_FLAG   (*(volatile uint8_t *)IMP(g_rx_force_word1))     /* set: the recorder takes word 1 */
+#define REC_SOURCE (*(volatile uint8_t *)IMP(g_rec_ctrl_source))    /* else this word */
+
+#define RX_MAGIC_REG REG(RXMETER_RAM + 0)
+#define RX_LAST_MS   REG(RXMETER_RAM + 4)
+#define RX_HOLD      ((volatile uint8_t *)(RXMETER_RAM + 8))       /* 16 bar lengths */
+#define RX_MAGIC     0x52584D54u                                    /* "RXMT" */
+
+#define RX_BAR_W   32                           /* 2 px per 6 dB: 16 steps */
+#define RX_TOP     2                            /* below cpu-meter's row */
+#define RX_ROWS    3                            /* per word: L, R, gap */
+
+/* x0..x1 of one row, lit where on[] is set (on[0] is x0) */
+static void draw_seg(void *surf, int y, int x0, int x1, const uint8_t *on)
+{
+    void **vt = *(void ***)surf;
+    set_ink_fn set_ink = (set_ink_fn)vt[0x0C / 4];
+    fill_fn fill = (fill_fn)vt[0xC0 / 4];
+    uint32_t old = ((get_ink_fn)vt[0x10 / 4])(surf);
+    int x = x0;
+    while (x <= x1) {
+        int e = x;
+        while (e < x1 && on[e + 1 - x0] == on[x - x0])
+            e++;
+        int32_t rect[4] = {x, y, e, y};
+        set_ink(surf, on[x - x0] ? INK_ON : INK_OFF);
+        fill(surf, rect);
+        x = e + 1;
+    }
+    set_ink(surf, old);
+}
+
+static int rx_bits(uint32_t v)                  /* 0 for silence .. 16 for full scale */
+{
+    return v ? 32 - __builtin_clz(v) : 0;
+}
+
+static void rx_update(void)
+{
+    uint32_t now = SYS_TIME_MS;
+    if (RX_MAGIC_REG != RX_MAGIC) {
+        for (int k = 0; k < 16; k++)
+            RX_HOLD[k] = 0;
+        RX_LAST_MS = now;
+        RX_MAGIC_REG = RX_MAGIC;
+    }
+    if (now - RX_LAST_MS < 100)
+        return;
+    RX_LAST_MS = now;
+
+    uint32_t peak[16];
+    for (int k = 0; k < 16; k++)                /* no "= {0}": gcc would call memset */
+        peak[k] = 0;
+    for (int i = 0; i < RX_WORDS; i++) {
+        int32_t w = RX_BUF[i];
+        int32_t l = (int16_t)(w >> 16), r = (int16_t)w;
+        int k = (i & 7) * 2;
+        uint32_t al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
+        if (al > peak[k])
+            peak[k] = al;
+        if (ar > peak[k + 1])
+            peak[k + 1] = ar;
+    }
+
+    if (!DRAW_CTX)
+        return;
+    void *surf = *(void **)DRAW_CTX;
+    if (!surf)
+        return;
+    const uint8_t *bm = *(const uint8_t **)((uint8_t *)surf + 4);
+    int w = *(const int16_t *)(bm + 8), h = *(const int16_t *)(bm + 10);
+    if (w < RX_BAR_W + 8 || w > MAX_W || h < RX_TOP + 8 * RX_ROWS || h > 1024)
+        return;
+
+    int source = REC_FLAG ? 1 : REC_SOURCE;
+    int x0 = w - RX_BAR_W - 3;                  /* marker column, gap, bar */
+    uint8_t on[RX_BAR_W + 3];
+    for (int k = 0; k < 16; k++) {
+        int len = rx_bits(peak[k]) * RX_BAR_W / 16;
+        int held = RX_HOLD[k];
+        held = len >= held ? len : held - 2;    /* falls 20 px a second */
+        RX_HOLD[k] = (uint8_t)held;
+        on[0] = (k / 2 == source);              /* the recorder's word */
+        on[1] = 0;
+        on[2] = 1;                              /* left edge of the bar: zero */
+        for (int x = 0; x < RX_BAR_W; x++)
+            on[3 + x] = x < held;
+        draw_seg(surf, RX_TOP + (k / 2) * RX_ROWS + (k & 1), x0, w - 1, on);
+    }
+}
+
 /* Panel task vtable slot 0x20 (word 0x8021D018): Roland's handler, then on event 0 (its
-   regular tick) the meter. */
+   regular tick) the meters. */
 void hook_panel_event(void *task, int event)
 {
     PANEL_ON_EVENT(task, event);
-    if (event == 0)
-        meter_update();
+    if (event == 0) {
+        if (meter_cpu)
+            meter_update();
+        if (meter_rx)
+            rx_update();
+    }
 }

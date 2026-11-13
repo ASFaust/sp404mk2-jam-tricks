@@ -85,6 +85,38 @@ them, 6 dB per step), and the word the recorder uses now. To do:
 **wet** (after the input FX), i.e. in the finished mix. There is no raw input channel among the
 eight. Decision: tune from word 0 and don't mute anything for now.
 
+## Looking for the dry input (2026-11-13)
+
+The tuner listens to the mix (word 0), so it hears the input FX and anything playing. The probe
+above only ever ran on the tuner page, where the recorder is idle. The open question is
+whether the BMC sends the dry input in some other state, e.g. sampling standby or while
+recording, which would be the reason the recorder can choose its word at all.
+
+What the firmware says:
+- `Audio_RxHandler` takes word `RecCtrl_GetSourceWord(&g_rec_ctrl)` (byte `+0x258`), or word 1
+  when `g_rx_force_word1` (`0x82E011A8` = `g_pick_store + 0x64`) is set. The same flag mutes
+  the chromatic MIDI out (`FUN_800549E0`), so it may mean "resampling".
+- No instruction stores to `g_rec_ctrl + 0x258` by name: the many `strb …, [rX, #0x258]` in the
+  firmware belong to the file system's long-name entries (13 characters per entry). The writer
+  is still unknown (maybe the recorder strategy at `+0x254`, through a copied struct).
+- SysParam `0x141` only switches between recorder (0/1, strategy method `+0x38`) and looper.
+
+**Patch `rx-meter`** (diagnostic, `app1/payload/meter.c`): on every screen, the right edge shows
+16 thin bars, rows from the top in pairs (L, R) for words 0–7 with a gap after each pair. Each bar is
+32 px, 2 px per 6 dB, peak-held. A pixel left of the bars marks the word the recorder takes
+right now. Shares the panel-tick hook with `cpu-meter` (flags `meter_cpu`, `meter_rx`).
+
+Test (guitar into the input, playing):
+1. Top screen, EXT SOURCE off and on: which rows move?
+2. Sampling standby (REC), then recording: does another word light up, and where is the marker?
+3. Same with an input FX on: does that word change with the effect (wet) or not (dry)?
+4. Resampling: where is the marker (word 1?), what moves?
+5. Turn INPUT LEVEL down: which rows follow?
+
+If a dry word appears only while sampling, the tuner could put the recorder into that state, or
+send what the sampling screen sends to the BMC. If none appears, the BMC never gives us the
+dry input, and the remaining options are bypassing the input FX while tuning and muting the pads.
+
 ## Pitch detection (stage 2, `app1/payload/pitch.c`)
 
 - **Capture:** the patch replaces the first 14 bytes of `Audio_RxHandler` (ITCM `0x1CA80`)

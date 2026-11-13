@@ -23,7 +23,7 @@ start. The meter is there to see this happen and to measure optimizations.
 |---|---|---|
 | idle time | `hook_idle` (`app1/payload/hooks.S`); ITCM `0xE2D0` (`Kernel_IdleWait`) → `ldr.w pc, [pc]` + address | same as Roland's idle (BASEPRI 0xF0, `dsb`, `wfi`, BASEPRI 0x60), timestamps before and after, adds to `IDLE_ACC` |
 | time base | `meter_now` (`app1/payload/meter.c`) | `g_sys_time_ms` × (SysTick LOAD + 1) + elapsed part of the current period; handles a tick that's pending while masked |
-| drawing | `hook_panel_event` ← panel task vtable word `0x8021D018` | Roland's `PanelTask_OnEvent`, then on event 0 (its regular tick) at most every 100 ms: load = 1 − idle/elapsed, two rows through the screen surface's SetInk/FillRect |
+| drawing | `hook_panel_event` ← panel task vtable word `0x8021D018` (shared with `rx-meter`; flag `meter_cpu`) | Roland's `PanelTask_OnEvent`, then on event 0 (its regular tick) at most every 100 ms: load = 1 − idle/elapsed, two rows through the screen surface's SetInk/FillRect |
 
 Facts it relies on:
 - T-Kernel's dispatcher (`PendSV_Handler`, ITCM `0xDD3C`) loops while no task is ready and calls
