@@ -54,13 +54,20 @@ PUBLIC = {
     },
     "chrom-voices": {
         "name": "Control number of chromatic voices",
-        "summary": "LEGATO, MONO or 2 to 8 voices in chromatic mode.",
+        "summary": "LEGATO, MONO or 2 to 8 voices in chromatic mode. Also: the pad's PITCH and "
+                   "FINE now tune its chromatic notes.",
         "text": "In chromatic mode, hold REMAIN and turn VALUE to choose LEGATO, MONO, POLY 2 to "
                 "POLY 8 voices, or unlimited POLY. With a voice count, the oldest note stops when "
-                "you play one more. The pitch/speed panel's PITCH and FINE now tune the "
-                "chromatic notes. A good companion to VARI Plus: if pads stop responding in "
+                "you play one more. A good companion to VARI Plus: if pads stop responding in "
                 "chromatic mode, too many voices are asking for more CPU than there is, and a "
-                "voice limit fixes that.",
+                "voice limit fixes that.\n\n"
+                "This patch also changes how chromatic notes are pitched. Stock firmware ignores "
+                "the PITCH and FINE you set for the pad on the pitch/speed panel once you play it "
+                "chromatically. With this patch they are added to every chromatic note: with "
+                "PITCH at -2, the pad marked 0 plays 2 semitones down and the whole grid moves "
+                "with it, and FINE tunes all notes by cents. Use it to bring a sample that isn't "
+                "quite on a note in tune. The numbers on the pad grid stay the same. Pads with "
+                "PITCH and FINE at 0 play exactly as before.",
     },
     "vari4-stretch": {
         "name": "VARI Plus time stretch",

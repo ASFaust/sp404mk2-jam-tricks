@@ -93,7 +93,9 @@
     X(g_app1_version,               0x802E7620) /* char *: "5.52" */ \
     X(g_app1_build,                 0x802E6050) /* char *: the build hash */ \
     X(VersionText_cont,             0x8014B14D) \
-    X(App1Line_cont,                0x800F7437)
+    X(App1Line_cont,                0x800F7437) \
+    /* chromatic mode, continued (inkey.c) */ \
+    X(g_chrom_semis_record,         0x80050EE0) /* the pad event handler's copy: notes sent to MIDI and patterns */
 
 #define IMPORTS_MAGIC 0x31504D49        /* "IMP1": then the entry count, then the entries */
 

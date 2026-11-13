@@ -1,10 +1,11 @@
 /* Scale pads: in chromatic mode, the 16 pads play the notes of the chosen scale.
  *
- * Roland's pads get their pitch from four identical tables (semitones per pad), always
+ * Roland's pads get their pitch from five identical tables (semitones per pad), always
  * subtracting chrom_offset: semi = table[pad] - chrom_offset. A scale only hides the
- * pads whose note isn't in it. We rewrite all four tables so that every pad holds an
+ * pads whose note isn't in it. We rewrite all five tables so that every pad holds an
  * in-scale note; Roland's own scale check then passes for every pad, and the screen,
- * the sound and the lights follow. See docs/app1/topics/chromatic-mode.md.
+ * the sound, the lights and the note a pattern records follow.
+ * See docs/app1/topics/chromatic-mode.md.
  *
  * Layout: the bottom-left pad is the root, one octave below the sample's pitch; the
  * scale climbs left to right, then row by row upwards. chrom_offset (VALUE knob: 4 per
@@ -52,23 +53,24 @@ void inkey_fill(int32_t out[16], int32_t scale, int32_t root, int32_t offset)
 #ifndef HOST_TEST
 #include "imports.h"
 
-/* Roland's state and the four copies of the pad table (names as in app1/tools/symbols.txt). */
+/* Roland's state and the five copies of the pad table (names as in app1/tools/symbols.txt). */
 #define CHROM_OFFSET (*(volatile int32_t *)IMP(g_param_store_chrom_offset))
 #define CHROM_SCALE  (*(volatile int32_t *)IMP(g_param_store_chrom_scale))
 #define CHROM_ROOT   (*(volatile int32_t *)IMP(g_param_store_chrom_root))
 
 void inkey_update(void)
 {
-    volatile int32_t *const tables[4] = {
+    volatile int32_t *const tables[5] = {
         (volatile int32_t *)IMP(g_chrom_semis_trigger),
         (volatile int32_t *)IMP(g_chrom_semis_pitch),
         (volatile int32_t *)IMP(g_chrom_semis_page),
         (volatile int32_t *)IMP(g_chrom_semis_lights),
+        (volatile int32_t *)IMP(g_chrom_semis_record),
     };
     int32_t semis[16];
 
     inkey_fill(semis, CHROM_SCALE, CHROM_ROOT, CHROM_OFFSET);
-    for (int t = 0; t < 4; t++)
+    for (int t = 0; t < 5; t++)
         for (int pad = 0; pad < 16; pad++)
             tables[t][pad] = semis[pad];
 }

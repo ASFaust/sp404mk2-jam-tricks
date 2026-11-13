@@ -20,7 +20,7 @@ A scale (SCALE = Maj, Min, …) doesn't change the table. It only **filters**: a
 `(semi - root) mod 12` isn't in the scale is ignored and drawn dark. So the pad grid on screen
 always shows the same pattern of numbers, and only about half the pads play.
 
-The table exists **four times**, each read by different code. They hold identical values:
+The table exists **five times**, each read by different code. They hold identical values:
 
 | Copy | Read by |
 |---|---|
@@ -28,6 +28,22 @@ The table exists **four times**, each read by different code. They hold identica
 | `g_chrom_semis_pitch` `0x801AA0E0` | `0x800F7CE0`, `0x800F800E`: store the pitch in PickStore `0x30` |
 | `g_chrom_semis_page` `0x801AA120` | chromatic page: `ChromPage_OnPadDown/Up`, `ChromPadCell_Draw` (the numbers in the grid) |
 | `g_chrom_semis_lights` `0x80028F64` | unattached code at `0x80028270` with its own scale check, probably the pad lights |
+| `g_chrom_semis_record` `0x80050EE0` | `PadEvent_Handle` (`0x80050BE0`): the note sent to MIDI out and recorded into patterns |
+
+The fifth copy was found late (2026-11-13), after a pattern recorded with Scale pads played
+other notes than the pads had. It sits right after `PadEvent_Handle`, loaded with `adr`.
+For a chromatic press that function builds the event
+`{pad, 0x0C, vel, 0xFF, note = table[pad % 16] - chrom_offset + 13}`, keeps the note byte
+per pad in `0x82E01034` (`g_param_store + 0x664`) for the matching release, and posts the
+event with `0x800BD5A0` → `0x80030700` → `0x800BAA68`, which queues `(sequencer tick,
+event)` for MIDI out and pattern recording. On playback, `Pad_Trigger` takes the pitch from
+the note byte (`(note & 0x1F) - 13`, types `0x14`/`0x16`/`0x17`), not from a table. So a
+pattern stores the pitch that was played, not the pad, as long as this copy matches the
+other four.
+
+**Range of recorded notes:** five bits of note, `-13…+18`. Notes outside that (only possible with
+the ±24 range of Scale pads, e.g. the top rows of a pentatonic layout) wrap around when
+a pattern plays them back. Not fixed. A wider encoding would change Roland's pattern format.
 
 ## Parameters
 
@@ -72,13 +88,13 @@ flags (one per pad cell, `0x60` apart in the page object).
 
 ## Idea for the in-key layout
 
-Since everything reads the four tables, **rewriting the tables at run time** gives an in-key
+Since everything reads the tables, **rewriting the tables at run time** gives an in-key
 layout everywhere at once: the screen numbers, the played pitch, the lights and the scale check.
 If every table entry is an in-scale note, the existing scale check passes for all 16 pads by
 itself, so no instructions in the check need patching.
 
 - New C function `inkey_update()`: when SCALE ≠ Chrom, writes
-  `table[pad] = chrom_offset + note(pad)` into all four copies, where `note(pad)` walks the
+  `table[pad] = chrom_offset + note(pad)` into all copies, where `note(pad)` walks the
   scale's degrees from the bottom-left pad upwards. For Chrom it writes the original values back.
 - Call it whenever scale, root or offset may have changed. The natural hook is the chromatic
   page's key handler: redirect its vtable word to a wrapper that calls the original
@@ -141,7 +157,8 @@ Code in `app1/payload/`, built and appended by `app1/tools/make_image.py` (patch
 `scale-pads-wide`, one choice in group "chromatic"):
 
 - `app1/payload/inkey.c`: `inkey_fill()` computes the 16 table values for a scale, root and offset;
-  `inkey_update()` writes them into all four tables. For SCALE = Chrom it writes Roland's
+  `inkey_update()` writes them into all five tables (the fifth since 2026-11-13: before that,
+  patterns recorded Roland's chromatic layout instead of the in-key notes). For SCALE = Chrom it writes Roland's
   original layout back. Layout: bottom-left pad = root an octave below the sample's pitch
   (`root − 12`), scale steps left to right, then row by row upward. `chrom_offset` now counts
   scale steps (knob: a row, SHIFT: one step), because the table holds `semi + offset`.
@@ -227,6 +244,9 @@ ORIGINAL BPM). `Pad_Trigger` sets a chromatic note's pitch in **two** places:
    playing voices), pass unchanged.
 SPEED was never replaced, so it already worked as a base.
 The pad grid still shows the plain chromatic numbers, and the ±24 range check applies to the
-note alone.
+note alone. Patterns and MIDI out also carry the plain note (`PadEvent_Handle`). On playback,
+`Pad_Trigger` adds the pad's PITCH/FINE again through the same two places (types `0x14`/`0x16`/`0x17`
+also reach `0x800D71BA`/`0x800D72CE` and the `Voice_SetParam` calls at `0x800D73CC`), so a
+pattern plays at the pad's current PITCH/FINE.
 
 Open: MIDI-triggered chromatic notes aren't limited (only pad presses).

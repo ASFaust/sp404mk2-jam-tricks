@@ -65,10 +65,12 @@ function showInfo(p) {
   const body = $('infoBody');
   body.replaceChildren();
   const add = (cls, text) => {
-    const el = document.createElement('p');
-    el.className = cls;
-    el.textContent = text;
-    body.append(el);
+    for (const para of text.split('\n\n')) {     // a blank line starts a new paragraph
+      const el = document.createElement('p');
+      el.className = cls;
+      el.textContent = para;
+      body.append(el);
+    }
   };
   add('', p.text);
   if (p.warning) add('warning', p.warning);

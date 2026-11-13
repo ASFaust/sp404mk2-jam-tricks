@@ -43,6 +43,8 @@
 801AA0E0 d g_chrom_semis_pitch    # int[16] copy 2 (0x800F7CE0/0x800F800E -> PickStore 0x30)
 801AA120 d g_chrom_semis_page     # int[16] copy 3 (chromatic page: press, scale check, cell labels)
 80028F64 d g_chrom_semis_lights   # int[16] copy 4 (pc-relative, unattached code at 0x80028270; probably pad lights)
+80050EE0 d g_chrom_semis_record   # int[16] copy 5 (pc-relative in PadEvent_Handle: note sent to MIDI out and recorded into patterns)
+80050BE0 f PadEvent_Handle        # (event): pad press/release; chromatic note = g_chrom_semis_record[pad] - offset + 13, -> MIDI out (0x800BD5A0) and pattern recording
 801AB3B0 d g_scale_flags          # 6 pointers to 12-byte in-scale flags (Maj, Min, Dorian, Phryd., Penta M, Penta m)
 801AB4BC d g_scale_flags_lights   # same, second copy, used by the code at 0x80028270
 
