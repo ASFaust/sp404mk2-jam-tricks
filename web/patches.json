@@ -3,7 +3,7 @@
  "version": "1.0",
  "marker": "+jam-tricks-v1.0",
  "built": "2026-11-13",
- "source": "c370354+changes",
+ "source": "0ef5724+changes",
  "firmware": [
   {
    "version": "5.52",
@@ -92,12 +92,36 @@
    "id": "scale-pads",
    "name": "Dense chromatic layout",
    "summary": "With a scale chosen, all 16 pads play notes of the scale.",
-   "text": "In chromatic mode with a scale chosen, all 16 pads play notes of the scale, from the bottom left upwards: about two octaves, starting an octave below the root. Stock firmware darkens the pads outside the scale instead. The VALUE knob moves the grid by a row (with SHIFT, by one step). The playable range is \u00b124 semitones.",
+   "text": "In chromatic mode with a scale chosen, all 16 pads play notes of the scale, from the bottom left upwards: about two octaves, starting an octave below the root. Stock firmware darkens the pads outside the scale instead. The VALUE knob moves the grid by a row (with SHIFT, by one step). The playable range is \u00b124 semitones, and patterns record that whole range (stock patterns only hold notes from -13 to +18).",
    "group": "chromatic",
    "payload": true,
-   "warning": null,
+   "warning": "Patterns with chromatic notes below -13 or above +18 play other notes on an SP-404MKII without this patch.",
    "doc": "docs/app1/topics/chromatic-mode.md",
    "changes": [
+    {
+     "offset": 1015478,
+     "old": "09f01f00",
+     "new": "49f30600",
+     "why": "Pad_Trigger, chromatic note from an event: 'and r0, Rn, #0x1f' -> 'sbfx r0, Rn, #0, #7' (Rn: sb in v5.52)"
+    },
+    {
+     "offset": 261538,
+     "old": "23f08000",
+     "new": "43f30600",
+     "why": "chromatic note-off (FUN_8001E2D0): 'bic r0, r3, #0x80' -> 'sbfx r0, r3, #0, #7'"
+    },
+    {
+     "offset": 1575726,
+     "old": "01f07f00",
+     "new": "41f30600",
+     "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
+    },
+    {
+     "offset": 469054,
+     "old": "0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f86406",
+     "new": "8df8135051f82000f96a411a01f10d0000f07f008df815000f2c03d807eb8402c2f86406",
+     "why": "PadEvent_Handle, chromatic press: note byte (semi + 13) & 0x7F, also for semi < -13"
+    },
     {
      "offset": 2371468,
      "old": "d9201180",
@@ -154,6 +178,81 @@
     }
    ],
    "relocatable": [
+    {
+     "at": [
+      "800D63F6",
+      0
+     ],
+     "old": [
+      {
+       "hex": "??f01f00"
+      }
+     ],
+     "new": [
+      {
+       "keep": [
+        "0f",
+        "40"
+       ]
+      },
+      {
+       "hex": "f30600"
+      }
+     ],
+     "why": "Pad_Trigger, chromatic note from an event: 'and r0, Rn, #0x1f' -> 'sbfx r0, Rn, #0, #7' (Rn: sb in v5.52)"
+    },
+    {
+     "at": [
+      "8001E2E2",
+      0
+     ],
+     "old": [
+      {
+       "hex": "23f08000"
+      }
+     ],
+     "new": [
+      {
+       "hex": "43f30600"
+      }
+     ],
+     "why": "chromatic note-off (FUN_8001E2D0): 'bic r0, r3, #0x80' -> 'sbfx r0, r3, #0, #7'"
+    },
+    {
+     "at": [
+      "8015F06E",
+      0
+     ],
+     "old": [
+      {
+       "hex": "01f07f00"
+      }
+     ],
+     "new": [
+      {
+       "hex": "41f30600"
+      }
+     ],
+     "optional": true,
+     "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
+    },
+    {
+     "at": [
+      "80050D7E",
+      0
+     ],
+     "old": [
+      {
+       "hex": "0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f86406"
+      }
+     ],
+     "new": [
+      {
+       "hex": "8df8135051f82000f96a411a01f10d0000f07f008df815000f2c03d807eb8402c2f86406"
+      }
+     ],
+     "why": "PadEvent_Handle, chromatic press: note byte (semi + 13) & 0x7F, also for semi < -13"
+    },
     {
      "at": [
       "slot_ChromPage_OnKey",
@@ -387,6 +486,30 @@
    "doc": "docs/app1/topics/chromatic-mode.md",
    "changes": [
     {
+     "offset": 1015478,
+     "old": "09f01f00",
+     "new": "49f30600",
+     "why": "Pad_Trigger, chromatic note from an event: 'and r0, Rn, #0x1f' -> 'sbfx r0, Rn, #0, #7' (Rn: sb in v5.52)"
+    },
+    {
+     "offset": 261538,
+     "old": "23f08000",
+     "new": "43f30600",
+     "why": "chromatic note-off (FUN_8001E2D0): 'bic r0, r3, #0x80' -> 'sbfx r0, r3, #0, #7'"
+    },
+    {
+     "offset": 1575726,
+     "old": "01f07f00",
+     "new": "41f30600",
+     "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
+    },
+    {
+     "offset": 469054,
+     "old": "0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f86406",
+     "new": "8df8135051f82000f96a411a01f10d0000f07f008df815000f2c03d807eb8402c2f86406",
+     "why": "PadEvent_Handle, chromatic press: note byte (semi + 13) & 0x7F, also for semi < -13"
+    },
+    {
      "offset": 2371468,
      "old": "d9201180",
      "new": "a101fe83",
@@ -454,6 +577,81 @@
     }
    ],
    "relocatable": [
+    {
+     "at": [
+      "800D63F6",
+      0
+     ],
+     "old": [
+      {
+       "hex": "??f01f00"
+      }
+     ],
+     "new": [
+      {
+       "keep": [
+        "0f",
+        "40"
+       ]
+      },
+      {
+       "hex": "f30600"
+      }
+     ],
+     "why": "Pad_Trigger, chromatic note from an event: 'and r0, Rn, #0x1f' -> 'sbfx r0, Rn, #0, #7' (Rn: sb in v5.52)"
+    },
+    {
+     "at": [
+      "8001E2E2",
+      0
+     ],
+     "old": [
+      {
+       "hex": "23f08000"
+      }
+     ],
+     "new": [
+      {
+       "hex": "43f30600"
+      }
+     ],
+     "why": "chromatic note-off (FUN_8001E2D0): 'bic r0, r3, #0x80' -> 'sbfx r0, r3, #0, #7'"
+    },
+    {
+     "at": [
+      "8015F06E",
+      0
+     ],
+     "old": [
+      {
+       "hex": "01f07f00"
+      }
+     ],
+     "new": [
+      {
+       "hex": "41f30600"
+      }
+     ],
+     "optional": true,
+     "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
+    },
+    {
+     "at": [
+      "80050D7E",
+      0
+     ],
+     "old": [
+      {
+       "hex": "0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f86406"
+      }
+     ],
+     "new": [
+      {
+       "hex": "8df8135051f82000f96a411a01f10d0000f07f008df815000f2c03d807eb8402c2f86406"
+      }
+     ],
+     "why": "PadEvent_Handle, chromatic press: note byte (semi + 13) & 0x7F, also for semi < -13"
+    },
     {
      "at": [
       "slot_ChromPage_OnKey",
@@ -1646,6 +1844,52 @@
     ]
    },
    {
+    "name": "8001E2E2",
+    "find": [
+     {
+      "how": "at",
+      "p": "16460c4623f080004ff00008",
+      "k": 4,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "0c4623f080004ff00008",
+      "k": 2,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "23f080004ff00008????????01f1",
+      "k": 0,
+      "add": 0
+     }
+    ]
+   },
+   {
+    "name": "80050D7E",
+    "find": [
+     {
+      "how": "at",
+      "p": "04f00f0058a10f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f8640630462a46",
+      "k": 6,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "58a10f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f8640630462a46",
+      "k": 2,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f8640630462a46",
+      "k": 0,
+      "add": 0
+     }
+    ]
+   },
+   {
     "name": "800C63A6",
     "find": [
      {
@@ -1754,6 +1998,17 @@
       "how": "at",
       "p": "000000002de9f04f85b00e9d",
       "k": 0,
+      "add": 0
+     }
+    ]
+   },
+   {
+    "name": "800D63F6",
+    "find": [
+     {
+      "how": "at",
+      "p": "10f4500f04d0??f01f00a0f10d",
+      "k": 6,
       "add": 0
      }
     ]
@@ -1949,6 +2204,29 @@
       "how": "at",
       "p": "6d46????????06a102682846????????d4f8",
       "k": -4,
+      "add": 0
+     }
+    ]
+   },
+   {
+    "name": "8015F06E",
+    "find": [
+     {
+      "how": "at",
+      "p": "ff32????????028001f07f00????????a0f10d03",
+      "k": 8,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "028001f07f00????????a0f10d03????????47a2",
+      "k": 2,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "01f07f00????????a0f10d03????????47a2",
+      "k": 0,
       "add": 0
      }
     ]

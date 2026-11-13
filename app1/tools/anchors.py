@@ -25,9 +25,11 @@ is unique. A load or store that adds a field offset to such a pair stays exact, 
 struct layout makes the pattern fail instead of giving a wrong address.
 
 Changes become templates {at, old, new}: lists of parts, each bytes (hex) or an encoding of a
-resolved address (word, mov32, tbh switch entry, ldrpc 'ldr.w pc, [pc, #n]'). Old bytes may
-hold ?? where releases differ and the bytes get replaced anyway. export_web.py checks that the
-templates reproduce make_image.py's v5.52 changes byte for byte.
+resolved address (word, mov32, tbh switch entry, ldrpc 'ldr.w pc, [pc, #n]'), or 'keep': the
+firmware's own bytes with some bits changed (a register field that differs between releases).
+Old bytes may hold ?? where releases differ and the bytes get replaced anyway. A template
+marked optional is left out where it can't be applied instead of making the patch unavailable.
+export_web.py checks that the templates reproduce make_image.py's v5.52 changes byte for byte.
 """
 
 import os
@@ -319,6 +321,9 @@ EXTRA = {
     "ParamGetRange_table": (0x800D3604, None),       # tbh table after 'tbh [pc, r1, lsl #1]'
     "ParamGetRange_vari": (0x800D3840, None),        # the case shared by VARI (0xF6)
     "ParamGetRange_pitch": (0x800D38C8, None),       # the case of chromatic pitch (0x9B) and PITCH
+    # Pad_Trigger's note decoder 'and r0, Rn, #0x1f; sub.w Rd, r0, #0xd' after the type test
+    # 'tst.w r0, #0xd00000; beq': Rn and Rd differ between releases (sb/r8, r8/r6/r7)
+    "800D63F6": (0x800D63F6, {"find": [{"how": "at", "p": "10f4500f04d0??f01f00a0f10d", "k": 6, "add": 0}]}),
 }
 
 # Sites found only by the bytes from the site on: padding between functions, where the function
@@ -374,6 +379,10 @@ TEMPLATES = {
     # version mark: 'ldr.w pc, [pc, #4]', nop, then the word (aligned); the movw/movt are replaced
     0x8014B13E: {"old": "mask", "new": lambda old, new: [{"ldrpc": ["@", 6]}, {"hex": new[4:].hex()}]},
     0x800F7416: {"old": "mask", "new": lambda old, new: [{"ldrpc": ["@", 6]}, {"hex": new[4:].hex()}]},
+    # wider pattern notes: 'and r0, Rn, #0x1f' -> 'sbfx r0, Rn, #0, #7' with the release's Rn
+    0x800D63F6: {"old": [{"hex": "??f01f00"}], "new": [{"keep": ["0f", "40"]}, {"hex": "f30600"}]},
+    # the pattern edit display of chromatic notes came after v3.00; where it's missing, skip it
+    0x8015F06E: {"optional": True},
 }
 
 
@@ -386,14 +395,22 @@ def value(expr, vals, here):
     return (here if name == "@" else vals[name]) + add
 
 
-def encode(parts, vals, here):
-    """Bytes of a template's parts at runtime address here; ?? bytes come back as None."""
+def encode(parts, vals, here, have=None):
+    """Bytes of a template's parts at runtime address here; ?? bytes come back as None.
+    have: the firmware's bytes at here ('keep' parts change some of their bits)."""
     out = []
     for part in parts:
         (kind, arg), = part.items()
         pos = here + len(out)
         if kind == "hex":
             out += [None if arg[i:i + 2] == "??" else int(arg[i:i + 2], 16) for i in range(0, len(arg), 2)]
+            continue
+        if kind == "keep":              # [and, or] in hex: (firmware byte & and) | or
+            n = len(arg[0]) // 2
+            if have is None or len(have) < len(out) + n:
+                raise ValueError("a 'keep' part needs the firmware's bytes")
+            out += [have[len(out) + i] & int(arg[0][2 * i:2 * i + 2], 16) | int(arg[1][2 * i:2 * i + 2], 16)
+                    for i in range(n)]
             continue
         if kind == "word":
             b = mi.word(value(arg, vals, here) & 0xFFFFFFFF)
@@ -428,7 +445,10 @@ def template(addr, old, new):
     new_parts = t.get("new", [{"hex": new.hex()}])
     if callable(new_parts):
         new_parts = new_parts(old, new)
-    return {"at": t.get("at", [site(addr), 0]), "old": old_parts, "new": new_parts}
+    out = {"at": t.get("at", [site(addr), 0]), "old": old_parts, "new": new_parts}
+    if t.get("optional"):
+        out["optional"] = True          # a release without this site gets the patch without it
+    return out
 
 
 def anchor_names(parts_list):
@@ -479,7 +499,8 @@ def make_anchors(fw, names, sites):
             return
         if name in IMPORT_RULES or name in EXTRA and EXTRA[name][1]:
             rule = dict(IMPORT_RULES.get(name) or EXTRA[name][1])
-            add(rule.get("from") or rule.get("wordof") or rule.get("veneer") or rule["load"])
+            if "find" not in rule:      # a hand-written pattern depends on no other anchor
+                add(rule.get("from") or rule.get("wordof") or rule.get("veneer") or rule["load"])
         else:
             a = vals[name]
             span = SPANS.get(a, sites.get(a, 2))

@@ -341,8 +341,9 @@ function movwMovt(top, rd, imm16) {
   return [...half(h1), ...half((imm16 >> 8 & 7) << 12 | rd << 8 | imm16 & 0xFF)];
 }
 
-// A template's parts at runtime address `here` (anchors.py encode): bytes, null for '??'
-function encode(parts, found, here) {
+// A template's parts at runtime address `here` (anchors.py encode): bytes, null for '??'.
+// `have`: the firmware's bytes there, which 'keep' parts take with some bits changed
+function encode(parts, found, here, have) {
   const value = e => {
     if (typeof e === 'number') return e;
     const base = e[0] === '@' ? here : found[e[0]];
@@ -355,6 +356,12 @@ function encode(parts, found, here) {
     const pos = here + out.length;
     if (kind === 'hex') {
       for (let i = 0; i < arg.length; i += 2) out.push(arg.substr(i, 2) === '??' ? null : parseInt(arg.substr(i, 2), 16));
+    } else if (kind === 'keep') {
+      const n = arg[0].length / 2;
+      if (!have || have.length < out.length + n) throw new Error("a 'keep' part needs the firmware's bytes");
+      for (let i = 0; i < n; i++) {
+        out.push(have[out.length] & parseInt(arg[0].substr(2 * i, 2), 16) | parseInt(arg[1].substr(2 * i, 2), 16));
+      }
     } else if (kind === 'word') {
       out.push(...word(value(arg)));
     } else if (kind === 'mov32') {
@@ -511,9 +518,10 @@ export function resolve(original, data) {
         const at = encode([{ word: t.at }], found, 0).reduce((v, b, i) => v + b * 256 ** i, 0);
         const off = toFile(regions, at);
         if (off === null) throw new Error(`${addrHex(at)} is not in the image`);
-        const old = encode(t.old, found, at), now = encode(t.new, found, at);
-        if (old.length !== now.length) throw new Error('old and new bytes differ in length');
+        const old = encode(t.old, found, at);
         const have = padded.subarray(off, off + old.length);
+        const now = encode(t.new, found, at, have);
+        if (old.length !== now.length) throw new Error('old and new bytes differ in length');
         if (old.some((b, i) => b !== null && b !== have[i])) {
           throw new Error(`at ${addrHex(at)} the firmware has ${hex(have)}`);
         }
@@ -522,7 +530,7 @@ export function resolve(original, data) {
         if (read) throw new Error(`the zeros at ${addrHex(at)} are a constant Roland's code reads`);
         changes.push({ offset: off, old: hex(have), new: hex(now), why: t.why });
       } catch (e) {
-        problems.push(`${t.why}: ${e.message}`);
+        if (!t.optional) problems.push(`${t.why}: ${e.message}`);   // optional: left out here
       }
     }
     report.push({ id: p.id, name: p.name, ok: !problems.length, problems });

@@ -41,9 +41,10 @@ the note byte (`(note & 0x1F) - 13`, types `0x14`/`0x16`/`0x17`), not from a tab
 pattern stores the pitch that was played, not the pad, as long as this copy matches the
 other four.
 
-**Range of recorded notes:** five bits of note, `-13…+18`. Notes outside that (only possible with
-the ±24 range of Scale pads, e.g. the top rows of a pentatonic layout) wrap around when
-a pattern plays them back. Not fixed. A wider encoding would change Roland's pattern format.
+**Range of recorded notes:** Roland's note-on decoder keeps five bits, `-13…+18`. Notes outside
+that (only possible with the ±24 range of Scale pads, e.g. the top rows of a pentatonic layout)
+wrapped around when a pattern played them back. Scale pads now widen this; see
+[Wider notes in patterns](#wider-notes-in-patterns-2026-11-13).
 
 ## Parameters
 
@@ -250,3 +251,45 @@ also reach `0x800D71BA`/`0x800D72CE` and the `Voice_SetParam` calls at `0x800D73
 pattern plays at the pad's current PITCH/FINE.
 
 Open: MIDI-triggered chromatic notes aren't limited (only pad presses).
+
+## Wider notes in patterns (2026-11-13)
+
+Part of `scale-pads` and `scale-pads-wide` (`WIDE_NOTES`, `wide_notes()` in `make_image.py`).
+
+**The note byte.** A chromatic event carries `0x80 | (semi + 13)`. In a pattern it is byte 3 of
+the event (0 = an ordinary pad hit, shown as the pad's PITCH; otherwise "CHROM n"); byte 4 is
+the velocity. Bit 7 is set by every encoder except the pad event handler when
+`FUN_800226E0() >= 2` (meaning unknown); `Pad_Trigger` reads it for types `0x14`/`0x17`
+(`uVar47`, part of the LEGATO decision).
+
+| Who | Where | What it does with the note |
+|---|---|---|
+| pad press (recording, MIDI out) | `PadEvent_Handle` `0x80050D8E` | writes `(char)(semi + 13)`, keeps it per pad at `g_param_store + 0x664` for the release |
+| step input / pattern edit | `0x80012CA2`, `FUN_80041C08` (3×), `FUN_80041660`, `FUN_800E11D0` | writes `PatternStore 0x99 + 13 \| 0x80`, or `semi + 13` |
+| MIDI in, channel 16 | `FUN_80066278` | notes 36…60 → `note − 35` = 1…25, type `0x16` |
+| note-on | `Pad_Trigger` `0x800D63F6` | `(b & 0x1F) − 13`: −13…+18 |
+| note-off | `FUN_8001E2D0` `0x8001E2E2` | `(b & ~0x80) − 13`, compared with the playing slot's note (`+0x4C`) |
+| pattern edit display | `FUN_8015EE90` `0x8015F06E` | `"CHROM %d"`, `(b & 0x7F) − 13` |
+
+So stock firmware only ever writes 0…31 into bits 0–6, and the decoders disagree about the
+width. (Other `− 13` hits in a search are key codes turned into pad numbers.)
+
+**The change.** All three decoders read bits 0–6 as a signed 7-bit number: `sbfx rd, rn, #0, #7`,
+each replacing one 4-byte instruction. `semi = sext7(b) − 13` gives −77…+50, and 0…31 decode as
+before, so existing patterns are unchanged. The encoders already write the right low seven bits
+(`(semi + 13) | 0x80` is the same byte for a negative sum). The pad event handler is the
+exception: `(char)(semi + 13)` sets bit 7 below −13, so its block `0x80050D7E…0x80050DA1`
+is rewritten with an `and #0x7F` (36 bytes, the `cmp r4, #0xF` moved after the stores and
+Roland's `uxtb` dropped). Note-on and note-off decode alike, so the release finds the voice.
+
+**Compatibility.** On stock firmware, a pattern note beyond −13…+18 plays wrapped, as it did
+before (the patch warns). Saved projects keep Roland's format.
+
+**Not changed:** the pad event handler's release passes `stored − 13` to `FUN_800549E0` (a note to
+the panel controller over LPUART, `0x99 0x9F note vel`, only when SysParam `0x1C5` is set), while
+the press passes the plain note. For notes below −13 the two differ, so that controller may not
+get its note-off. Scale pads already had this before; what the message does is unknown.
+
+Offline only so far. To test on the device: a pentatonic scale with the knob turned so the top row plays
+above +18 and the bottom row below −13, record a pattern, play it back, and check the
+pitches, that held notes stop, and the "CHROM" numbers in pattern edit.

@@ -43,7 +43,8 @@ PUBLIC = {
                 "from the bottom left upwards: about two octaves, starting an octave below the "
                 "root. Stock firmware darkens the pads outside the scale instead. The VALUE knob "
                 "moves the grid by a row (with SHIFT, by one step). The playable range is "
-                "±24 semitones.",
+                "±24 semitones, and patterns record that whole range (stock patterns only hold "
+                "notes from -13 to +18).",
     },
     "scale-pads-wide": {           # shown as a switch inside the Dense chromatic layout card
         "name": "Widen pitch",
@@ -116,9 +117,9 @@ def check_templates(patches, vals):
     for p in patches:
         for t, c in zip(p["relocatable"], p["changes"]):
             at = anchors.value(t["at"], vals, None)
-            old = anchors.encode(t["old"], vals, at)
-            new = bytes(anchors.encode(t["new"], vals, at))
             want_old = bytes.fromhex(c["old"])
+            old = anchors.encode(t["old"], vals, at, want_old)
+            new = bytes(anchors.encode(t["new"], vals, at, want_old))
             if (mi.file_offset(at) != c["offset"] or new.hex() != c["new"] or len(old) != len(want_old)
                     or any(b is not None and b != w for b, w in zip(old, want_old))):
                 sys.exit(f"[{p['id']}] the template for {c['offset']:#x} ({c['why']}) differs from make_image.py")

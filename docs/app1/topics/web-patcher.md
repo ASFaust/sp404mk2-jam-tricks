@@ -230,7 +230,14 @@ buffer end `0x83FD4224`, below `0x83FE0000`, so our range was free there too.)
 - **A small Thumb-2 encoder** in JavaScript for what we generate: `b.w`, `movw`/`movt`,
   `ldr.w pc, [pc, #n]`. The scatter-table copy is generic already.
 - **All or nothing per patch:** a patch is applied only when every anchor resolves uniquely and
-  every check passes. Versions never tested on the device are labelled as such.
+  every check passes. Versions never tested on the device are labelled as such. One exception:
+  a change marked `optional` (in `anchors.py` `TEMPLATES`) is left out where it can't be applied.
+  Only the pattern-edit display of wide chromatic notes (`0x8015F06E`) uses it, because v3.00
+  has no such display.
+- **Register fields that differ between releases:** a hand-written `find` rule (in `EXTRA`, with
+  `??` for the register bytes) finds the site, and a `keep: [and, or]` part writes the firmware's
+  own byte with some bits changed. Used for Pad_Trigger's note decoder (`0x800D63F6`):
+  `and r0, Rn, #0x1F` → `sbfx r0, Rn, #0, #7`, where Rn is `sb` in v5.x and `r8` in v4.04.
 - **Test bench:** run the resolver over every release in a local collection of older APP1 releases; the results must
   agree with each other and with v5.52's known addresses.
 

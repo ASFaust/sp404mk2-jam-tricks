@@ -275,9 +275,49 @@ def chrom_voices(sym):
     return changes
 
 
+# Chromatic notes in patterns: an event's note byte is 0x80 | (semi + 13). Roland's decoders take
+# 5 bits (Pad_Trigger: -13..+18) or 7 unsigned bits (note-off, pattern edit display), enough for
+# the stock grid (-12..+12) but not for scale-pads' +/-24. All three read bits 0-6 as a signed
+# number instead ('sbfx', -77..+50); the 0..31 that stock firmware writes decode as before.
+# The pad event handler's encoder could set bit 7 for notes below -13 and gets a '& 0x7F'.
+# docs/app1/topics/chromatic-mode.md ("Wider notes in patterns").
+PAD_EVENT_NOTE_ORIGINAL = bytes.fromhex("0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f86406")
+PAD_EVENT_NOTE_NEW = """
+        strb.w  r5, [sp, #0x13]     @ velocity
+        ldr.w   r0, [r1, r0, lsl #2]    @ g_chrom_semis_record[pad & 15]
+        ldr     r1, [r7, #0x2c]     @ chrom_offset
+        subs    r1, r0, r1          @ semi (r1 stays it, for the call at 0x80050DA6)
+        add.w   r0, r1, #0xd
+        and     r0, r0, #0x7f       @ the note field; bit 7 stays clear as before
+        strb.w  r0, [sp, #0x15]
+        cmp     r4, #0xf            @ (moved here from before the strb)
+        bhi     1f
+        add.w   r2, r7, r4, lsl #2
+        str.w   r0, [r2, #0x664]    @ for the release (Roland's uxtb is no longer needed)
+1:
+"""
+
+WIDE_NOTES = [
+    (0x800D63F6, bytes.fromhex("09f01f00"), bytes.fromhex("49f30600"),
+     "Pad_Trigger, chromatic note from an event: 'and r0, Rn, #0x1f' -> 'sbfx r0, Rn, #0, #7' (Rn: sb in v5.52)"),
+    (0x8001E2E2, bytes.fromhex("23f08000"), bytes.fromhex("43f30600"),
+     "chromatic note-off (FUN_8001E2D0): 'bic r0, r3, #0x80' -> 'sbfx r0, r3, #0, #7'"),
+    (0x8015F06E, bytes.fromhex("01f07f00"), bytes.fromhex("41f30600"),
+     "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"),
+]
+
+
+def wide_notes():
+    return WIDE_NOTES + [
+        (0x80050D7E, PAD_EVENT_NOTE_ORIGINAL, assemble_at(0x80050D7E, PAD_EVENT_NOTE_NEW),
+         "PadEvent_Handle, chromatic press: note byte (semi + 13) & 0x7F, also for semi < -13"),
+    ]
+
+
 def scale_pads(sym):
-    """In-key pads: hooks into the chromatic page, plus a chromatic-only +/-24 range."""
-    return chrom_page_hooks(sym) + [
+    """In-key pads: hooks into the chromatic page, a chromatic-only +/-24 range, and pattern
+    notes that keep that range."""
+    return wide_notes() + chrom_page_hooks(sym) + [
         (sym["chrom_layout"], b"\0", b"\1", "payload flag chrom_layout: in-key pad tables on"),
         (0x8022150C, word(0x80111DF9), word(sym["hook_chrom_build"] | 1),
          "chromatic page vtable slot 0x118 (layout build) -> hook_chrom_build"),
@@ -357,6 +397,9 @@ WIDE_PITCH = [
 INCOMPATIBLE = ("Projects saved with a pad PITCH beyond +/-12 may not load correctly on an "
                 "SP-404MKII without this patch.")
 
+WIDE_NOTES_WARNING = ("Patterns with chromatic notes below -13 or above +18 play other notes on an "
+                      "SP-404MKII without this patch.")
+
 PATCHES = [
     Patch("no-efx-timeout", "Effect display stays open until EXIT",
           "docs/app1/topics/effects-timeout.md",
@@ -364,7 +407,7 @@ PATCHES = [
             "EfxEdit_Update: 'sub.w r1, r0, #0x32' becomes #0, countdown never runs out")]),
     Patch("scale-pads", "Scale pads: all 16 chromatic pads play notes of the scale (range +/-24)",
           "docs/app1/topics/chromatic-mode.md", scale_pads,
-          experimental=True, group="chromatic", payload=True),
+          experimental=True, group="chromatic", payload=True, warning=WIDE_NOTES_WARNING),
     Patch("scale-pads-wide", "Scale pads + wide pitch: also every pad's PITCH goes to +/-24",
           "docs/app1/topics/chromatic-mode.md", lambda sym: scale_pads(sym) + WIDE_PITCH,
           experimental=True, group="chromatic", payload=True, warning=INCOMPATIBLE),
