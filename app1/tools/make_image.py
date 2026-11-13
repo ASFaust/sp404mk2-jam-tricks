@@ -304,6 +304,12 @@ WIDE_NOTES = [
      "chromatic note-off (FUN_8001E2D0): 'bic r0, r3, #0x80' -> 'sbfx r0, r3, #0, #7'"),
     (0x8015F06E, bytes.fromhex("01f07f00"), bytes.fromhex("41f30600"),
      "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"),
+    # The release sends the USB-MIDI Note Off (FUN_800549E0: ch. 16, note 48 + semi) for the
+    # stored note byte. It must decode like the press passes semi, or notes below -13 hang.
+    # FUN_800549E0 never reads its first argument (r0, the pad), so 'mov r0, r6' makes room.
+    (0x80050E78, bytes.fromhex("a0f10d0100223046"), bytes.fromhex("40f30601 0d39 0022".replace(" ", "")),
+     "PadEvent_Handle, chromatic release: 'sub.w r1, r0, #0xd; movs r2, #0; mov r0, r6' -> "
+     "'sbfx r1, r0, #0, #7; subs r1, #0xd; movs r2, #0' (USB-MIDI Note Off for notes below -13)"),
 ]
 
 

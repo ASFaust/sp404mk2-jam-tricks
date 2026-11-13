@@ -3,7 +3,7 @@
  "version": "1.0",
  "marker": "+jam-tricks-v1.0",
  "built": "2026-11-13",
- "source": "0ef5724+changes",
+ "source": "f05cc55+changes",
  "firmware": [
   {
    "version": "5.52",
@@ -115,6 +115,12 @@
      "old": "01f07f00",
      "new": "41f30600",
      "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
+    },
+    {
+     "offset": 469304,
+     "old": "a0f10d0100223046",
+     "new": "40f306010d390022",
+     "why": "PadEvent_Handle, chromatic release: 'sub.w r1, r0, #0xd; movs r2, #0; mov r0, r6' -> 'sbfx r1, r0, #0, #7; subs r1, #0xd; movs r2, #0' (USB-MIDI Note Off for notes below -13)"
     },
     {
      "offset": 469054,
@@ -235,6 +241,23 @@
      ],
      "optional": true,
      "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
+    },
+    {
+     "at": [
+      "80050E78",
+      0
+     ],
+     "old": [
+      {
+       "hex": "a0f10d0100223046"
+      }
+     ],
+     "new": [
+      {
+       "hex": "40f306010d390022"
+      }
+     ],
+     "why": "PadEvent_Handle, chromatic release: 'sub.w r1, r0, #0xd; movs r2, #0; mov r0, r6' -> 'sbfx r1, r0, #0, #7; subs r1, #0xd; movs r2, #0' (USB-MIDI Note Off for notes below -13)"
     },
     {
      "at": [
@@ -504,6 +527,12 @@
      "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
     },
     {
+     "offset": 469304,
+     "old": "a0f10d0100223046",
+     "new": "40f306010d390022",
+     "why": "PadEvent_Handle, chromatic release: 'sub.w r1, r0, #0xd; movs r2, #0; mov r0, r6' -> 'sbfx r1, r0, #0, #7; subs r1, #0xd; movs r2, #0' (USB-MIDI Note Off for notes below -13)"
+    },
+    {
      "offset": 469054,
      "old": "0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f86406",
      "new": "8df8135051f82000f96a411a01f10d0000f07f008df815000f2c03d807eb8402c2f86406",
@@ -634,6 +663,23 @@
      ],
      "optional": true,
      "why": "pattern edit 'CHROM %d' (FUN_8015EE90): 'and r0, r1, #0x7f' -> 'sbfx r0, r1, #0, #7'"
+    },
+    {
+     "at": [
+      "80050E78",
+      0
+     ],
+     "old": [
+      {
+       "hex": "a0f10d0100223046"
+      }
+     ],
+     "new": [
+      {
+       "hex": "40f306010d390022"
+      }
+     ],
+     "why": "PadEvent_Handle, chromatic release: 'sub.w r1, r0, #0xd; movs r2, #0; mov r0, r6' -> 'sbfx r1, r0, #0, #7; subs r1, #0xd; movs r2, #0' (USB-MIDI Note Off for notes below -13)"
     },
     {
      "at": [
@@ -1884,6 +1930,29 @@
      {
       "how": "at",
       "p": "0f2c8df8135051f82000f96aa0eb010101f10d008df8150004d8c0b207eb8402c2f8640630462a46",
+      "k": 0,
+      "add": 0
+     }
+    ]
+   },
+   {
+    "name": "80050E78",
+    "find": [
+     {
+      "how": "at",
+      "p": "27d08df81500a0f10d0100223046????????9f2e",
+      "k": 6,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "1500a0f10d0100223046????????9f2e",
+      "k": 2,
+      "add": 0
+     },
+     {
+      "how": "at",
+      "p": "a0f10d0100223046????????9f2e",
       "k": 0,
       "add": 0
      }

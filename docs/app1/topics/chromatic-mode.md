@@ -281,15 +281,23 @@ before, so existing patterns are unchanged. The encoders already write the right
 exception: `(char)(semi + 13)` sets bit 7 below −13, so its block `0x80050D7E…0x80050DA1`
 is rewritten with an `and #0x7F` (36 bytes, the `cmp r4, #0xF` moved after the stores and
 Roland's `uxtb` dropped). Note-on and note-off decode alike, so the release finds the voice.
+The pad event handler's own release decodes the same way (see USB MIDI out below).
 
 **Compatibility.** On stock firmware, a pattern note beyond −13…+18 plays wrapped, as it did
 before (the patch warns). Saved projects keep Roland's format.
 
-**Not changed:** the pad event handler's release passes `stored − 13` to `FUN_800549E0` (a note to
-the panel controller over LPUART, `0x99 0x9F note vel`, only when SysParam `0x1C5` is set), while
-the press passes the plain note. For notes below −13 the two differ, so that controller may not
-get its note-off. Scale pads already had this before; what the message does is unknown.
+**USB MIDI out.** `FUN_800549E0(pad, semi, vel)`, called on every chromatic press and release,
+sends a 4-byte USB-MIDI packet over LPUART3 to the BMC (the sound chip, which is also the
+USB audio/MIDI device): `99 9F 48+semi vel` (Note On, channel 16) and `98 8F 48+semi 40`
+(Note Off). This mirrors MIDI in (channel 16 notes 36…60 play chromatically). It sends only when
+SysParam `0x1C5` is set (probably the setting for this output), and a byte per note at `0x83008BDC`
+remembers what is on. The press passes the plain note, but the release passed `stored − 13`, so
+for notes below −13 it looked at the wrong slot and never sent the Note Off: a note hung on the
+connected computer (Scale pads always had this). The release now decodes with
+`sbfx r1, r0, #0, #7; subs r1, #0xD` (`0x80050E78`). The room comes from dropping
+`mov r0, r6`: `FUN_800549E0` overwrites `r0` before reading it.
 
 Offline only so far. To test on the device: a pentatonic scale with the knob turned so the top row plays
 above +18 and the bottom row below −13, record a pattern, play it back, and check the
-pitches, that held notes stop, and the "CHROM" numbers in pattern edit.
+pitches, that held notes stop, and the "CHROM" numbers in pattern edit. With USB MIDI out on,
+check in a MIDI monitor that the low notes get their Note Off.
