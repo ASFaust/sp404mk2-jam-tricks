@@ -14,6 +14,7 @@
 #define CHROM_RAM 0x83FEF2C0u           /* chrom.c: 3 words */
 #define METER_RAM 0x83FEF2D0u           /* meter.c (and hooks.S hook_idle): 7 words */
 #define RXMETER_RAM 0x83FEF2F0u         /* meter.c, receive meter: 2 words + 16 bytes */
-#define PAYLOAD_RAM_END 0x83FEF310u
+#define KNOB_RAM 0x83FEF310u            /* sampleinfo.c, CTRL knobs: magic + 3 x 2 words: 0x40 bytes */
+#define PAYLOAD_RAM_END 0x83FEF350u
 
 #endif

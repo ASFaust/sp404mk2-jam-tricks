@@ -410,6 +410,41 @@ def tuner(sym):
 
 
 
+def ldr_pc(at, target):
+    """'ldr.w pc, [pc, #imm]' at runtime address at, loading the word at target"""
+    imm = target - ((at + 4) & ~3)
+    if target % 4 or not -0x1000 < imm < 0x1000:
+        raise ValueError(f"'ldr.w pc' at {at:#x} can't load the word at {target:#x}")
+    return half(0xF8DF if imm >= 0 else 0xF85F) + half(0xF000 | abs(imm))
+
+
+# The main screen's BPM (FUN_8014A740): one 'bl Ctx_DrawTextRight' draws it for every layout.
+# It becomes a jump through the padding word after the item's constructor (0x8014AEB4,
+# between 'pop {r4-r6, pc}' and the next function) to hook_top_bpm, which returns to
+# 0x8014AA9C itself.
+TOP_BPM_CALL = 0x8014AA98
+TOP_BPM_WORD = 0x8014AEB4
+
+
+def sample_info(sym):
+    """The pad's sample name, BPM, pitch and speed on the main screen (sampleinfo.c)."""
+    return [
+        (TOP_BPM_CALL, bytes.fromhex("83f78efd"), ldr_pc(TOP_BPM_CALL, TOP_BPM_WORD),
+         "main screen BPM (FUN_8014A740): 'bl Ctx_DrawTextRight' -> 'ldr.w pc, [pc, #0x418]' "
+         "(jumps via the word at 0x8014AEB4)"),
+        (TOP_BPM_WORD, bytes(4), word(sym["hook_top_bpm"] | 1),
+         "padding -> address of hook_top_bpm (name, BPM, pitch and speed instead of the big BPM)"),
+    ]
+
+
+def sample_knobs(sym):
+    """Sample info, and CTRL 1-3 set the pad's speed, pitch and volume on the main screen."""
+    return sample_info(sym) + [
+        (0x8022CF40, word(0x80183C49), word(sym["hook_top_knob"] | 1),
+         "top screen vtable slot 0xE4 (knob) -> hook_top_knob (CTRL 1-3: SPEED, PITCH, VOLUME)"),
+    ]
+
+
 WIDE_PITCH = [
     (0x800D38CA, b"\x0b", b"\x17", "Param_GetRange(0x73 PITCH): min 'mvn r0, #0xb' (-12) -> #0x17 (-24)"),
     (0x800D38CE, b"\x0c", b"\x18", "Param_GetRange(0x73 PITCH): max 'movs r0, #0xc' (12) -> #0x18 (24)"),
@@ -450,6 +485,14 @@ PATCHES = [
           lambda sym: tuner(sym) + [(sym["tuner_probes"], b"\0", b"\1",
                                      "payload flag tuner_probes: VALUE press cycles the probe views")],
           experimental=True, group="tuner", payload=True, diagnostic=True),
+    Patch("sample-info", "Sample info: the main screen shows the pad's name, BPM, pitch and speed "
+          "instead of the big BPM",
+          "docs/app1/topics/sample-info.md", sample_info, experimental=True, group="sample-info",
+          payload=True),
+    Patch("sample-knobs", "Sample info + knobs: on the main screen CTRL 1-3 set the pad's speed, "
+          "pitch and volume instead of opening the effect",
+          "docs/app1/topics/sample-info.md", sample_knobs, experimental=True, group="sample-info",
+          payload=True),
 ]
 
 

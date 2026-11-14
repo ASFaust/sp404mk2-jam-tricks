@@ -294,6 +294,7 @@ IMPORT_RULES = {
     "Pad_Trigger_cont": {"from": "800D63C8", "add": 9},
     "VersionText_cont": {"from": "8014B13E", "add": 0xF},
     "App1Line_cont": {"from": "800F7416", "add": 0x21},
+    "TopBpm_cont": {"from": "8014AA98", "add": 5},
     # Three page handlers are identical apart from their (masked) addresses: take page 93's
     # from its record instead.
     "Page93_Handle": {"load": "slot_Page93_Handle"},
@@ -312,6 +313,7 @@ EXTRA = {
     "slot_ChromPage_OnPadDown": (0x802214F0, {"wordof": "ChromPage_OnPadDown"}),
     "slot_ChromPage_BuildLayout": (0x8022150C, {"wordof": "ChromPage_BuildLayout"}),
     "slot_TopScreen_KeyDown": (0x8022CE74, {"wordof": "TopScreen_KeyDown"}),
+    "slot_TopScreen_Knob": (0x8022CF40, {"wordof": "TopScreen_Knob"}),
     "page_records": (0x801F8F74, None),              # 16 bytes per page id (custom-pages.md)
     "page_record_93": (0x801F9544, {"from": "page_records", "add": 16 * 93}),
     "slot_Page93_Handle": (0x8023B58C, {"load": "page_record_93"}),
@@ -358,6 +360,7 @@ TEMPLATES = {
     0x802214F0: {"at": ["slot_ChromPage_OnPadDown", 0], "old": [{"word": ["ChromPage_OnPadDown", 0]}]},
     0x8022150C: {"at": ["slot_ChromPage_BuildLayout", 0], "old": [{"word": ["ChromPage_BuildLayout", 0]}]},
     0x8022CE74: {"at": ["slot_TopScreen_KeyDown", 0], "old": [{"word": ["TopScreen_KeyDown", 0]}]},
+    0x8022CF40: {"at": ["slot_TopScreen_Knob", 0], "old": [{"word": ["TopScreen_Knob", 0]}]},
     0x801F9544: {"at": ["page_record_93", 0], "old": [{"word": ["slot_Page93_Handle", 0]}]},
     0x800D373A: {"at": ["ParamGetRange_table", 2 * 0x9B], "old": [tbh("ParamGetRange_pitch", "ParamGetRange_table")],
                  "new": [tbh("800ED544", "ParamGetRange_table")]},
@@ -381,6 +384,9 @@ TEMPLATES = {
     # version mark: 'ldr.w pc, [pc, #4]', nop, then the word (aligned); the movw/movt are replaced
     0x8014B13E: {"old": "mask", "new": lambda old, new: [{"ldrpc": ["@", 6]}, {"hex": new[4:].hex()}]},
     0x800F7416: {"old": "mask", "new": lambda old, new: [{"ldrpc": ["@", 6]}, {"hex": new[4:].hex()}]},
+    # sample info: the main screen's 'bl Ctx_DrawTextRight' (its offset differs) -> 'ldr.w pc'
+    # through the padding word after the item's constructor
+    0x8014AA98: {"old": "mask", "new": [{"ldrpc": ["8014AEB4", 0]}]},
     # wider pattern notes: 'and r0, Rn, #0x1f' -> 'sbfx r0, Rn, #0, #7' with the release's Rn
     0x800D63F6: {"old": [{"hex": "??f01f00"}], "new": [{"keep": ["0f", "40"]}, {"hex": "f30600"}]},
     # the pattern edit display of chromatic notes came after v3.00; where it's missing, skip it

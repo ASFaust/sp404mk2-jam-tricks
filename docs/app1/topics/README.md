@@ -7,6 +7,7 @@
 - [Effects timeout](effects-timeout.md)
 - [Looper](looper.md)
 - [Payload ram](payload-ram.md)
+- [Sample info](sample-info.md)
 - [Sample loop](sample-loop.md)
 - [Sound generator](sound-generator.md)
 - [Time stretch](time-stretch.md)

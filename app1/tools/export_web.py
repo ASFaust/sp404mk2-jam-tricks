@@ -92,6 +92,29 @@ PUBLIC = {
                 "EXT SOURCE is switched on so the input is heard. EXIT or the same two buttons "
                 "take you back.",
     },
+    "sample-info": {
+        "name": "Sample info on the main screen",
+        "summary": "The main screen shows the pad's sample name, BPM, speed, pitch and volume "
+                   "instead of one huge BPM.",
+        "text": "When you select a pad, the main screen normally fills with its BPM in huge "
+                "digits. With this patch it shows the sample's name instead (as large as it "
+                "fits), the BPM in a normal size below it, and the pad's SPEED (or SYNC when "
+                "TEMPO SYNC is on), PITCH (semitones, with FINE as decimals; with VINYL on, the pitch "
+                "that the speed gives) and VOLUME in three "
+                "columns, in the order of the CTRL 1-3 knobs. The indicators along the left edge "
+                "stay as they are.",
+    },
+    "sample-knobs": {              # shown as a switch inside the Sample info card
+        "name": "Knobs edit the pad",
+        "option_of": "sample-info",
+        "summary": "On the main screen, CTRL 1-3 set the pad's speed, pitch and volume.",
+        "text": "On the main screen, CTRL 1, 2 and 3 set the selected pad's SPEED, PITCH and "
+                "VOLUME, as they do on the pitch/speed panel (with SHIFT: fine speed, FINE and "
+                "PAN). With VINYL on, pitch and tempo move together, as on a turntable. A turn "
+                "sets the value to the knob's position at once. "
+                "Stock firmware opens the effect display instead; to edit an effect, open it "
+                "with its effect button, and the knobs control it as before.",
+    },
 }
 
 

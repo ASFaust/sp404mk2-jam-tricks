@@ -96,7 +96,15 @@
     X(App1Line_cont,                0x800F7437) \
     /* chromatic mode, continued (inkey.c) */ \
     X(g_chrom_semis_record,         0x80050EE0) /* the pad event handler's copy: notes sent to MIDI and patterns */ \
-    X(Pad_Trigger_cont,             0x800D63D1) /* after the 8 bytes chrom-voices replaces */
+    X(Pad_Trigger_cont,             0x800D63D1) /* after the 8 bytes chrom-voices replaces */ \
+    /* sample info on the main screen (sampleinfo.c, hooks.S) */ \
+    X(PadName_Get,                  0x80184CC1) /* (bank * 16 + pad): the name, or "EMPTY" */ \
+    X(TopBpm_cont,                  0x8014AA9D) /* after the bl sample-info replaces */ \
+    /* CTRL 1-3 on the main screen (sampleinfo.c) */ \
+    X(TopScreen_Knob,               0x80183C49) /* vt_TopScreen slot 0xE4 */ \
+    X(Page_HasEfxEdit,              0x800CE421) /* (page): an effect edit item is open on it */ \
+    X(PadParam_CopyToLinked,        0x80098461) /* (page, id, value, pad): PAD LINK copies */ \
+    X(Panel_RequestRedraw,          0x800D0019)
 
 #define IMPORTS_MAGIC 0x31504D49        /* "IMP1": then the entry count, then the entries */
 

@@ -131,6 +131,23 @@ audio_rx_orig:
 
         .ltorg
 
+/* The main screen's BPM (FUN_8014A740, patch "sample-info"): its 'bl Ctx_DrawTextRight' at
+   0x8014AA98 became 'ldr.w pc, [pc, #0x418]', which loads this address from the padding word
+   0x8014AEB4. Same arguments (r0 ctx, r1 x, r2 y, r3 the BPM text) plus r9, which holds the
+   item there, as the fifth: sampleinfo_draw (sampleinfo.c) draws instead. Then on at
+   0x8014AA9C, where the bl would have returned; r0-r3, r12 and lr are free there as after
+   any call. The stack stays 8-byte aligned. */
+        .global hook_top_bpm
+        .thumb_func
+hook_top_bpm:
+        str     r9, [sp, #-8]!
+        bl      sampleinfo_draw
+        add     sp, #8
+        ldr     r12, =imp_TopBpm_cont
+        ldr.w   pc, [r12]
+
+        .ltorg
+
 /* The Jam Tricks version after Roland's wherever the firmware shows it, as in
    "Version: 5.52+jt1.0" (short to fit the screen). Roland's own string stays as it is: the first four
    characters also go out over MIDI and USB (SysEx reply, FUN_80115db8 and FUN_800f6f80).

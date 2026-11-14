@@ -8,6 +8,7 @@ notes and tools for understanding its APP1 main application.
 - **VARI Plus:** a fourth time-stretch mode with transient-aware WSOLA splicing.
 - **Guitar tuner:** BANK A + BANK B opens a tuner on the sampler.
 - **Effect screen:** stays open until EXIT.
+- **Sample info:** the main screen shows the pad's sample name, BPM, speed, pitch and volume, and optionally CTRL 1-3 set those three there (not yet tested on a device).
 
 The musical features have been tested on a device with firmware **5.52**. The
 CPU meter is an optional development aid. For other firmware versions the patcher looks for

@@ -313,3 +313,24 @@
 0001EFB0 f sinf                  # ITCM; C library (range reduction + polynomial)
 0001E8D8 f cosf                  # ITCM; C library
 
+
+# --- main screen item, sample info (docs/app1/topics/sample-info.md) ---
+8014AE10 f MainItem_ctor           # 0xE4 bytes, vtable 0x80226E38; the main screen's display item (layout at +0xA8 = 2)
+8014A740 f MainItem_DrawBpm        # the selected pad's BPM in font 28; one Ctx_DrawTextRight at 0x8014AA98 (patched by sample-info)
+8014A4A8 f MainItem_DrawTopBar     # status bar (C1:INPUT, C2:METRO/GUIDE, ...); pattern mode variant
+80149C60 f MainItem_DrawPadInfo    # bar or side panel: param 0x84, bank-pad, BUS FX (0x7A), 0xDB
+8014A068 f MainItem_Update         # vtable slot 0x28: redraw checks
+80149E80 f MainItem_OnNotify       # vtable slot 0x8C: parameter notifications that redraw
+80183908 f TopScreen_BuildLayout   # vt_TopScreen slot 0x118: the main item and a bar at (7, 60)-(120, 63)
+80184CC0 f PadName_Get             # (bank * 16 + pad): the sample name REMAIN shows, or "EMPTY"
+800CECA8 f PadStore_Name           # (store, pad): store + 0x6CFC + pad * 0x18 if the pad has a sample
+800F0300 f Surface1_MeasureText    # surface slot 0x13C (surface, rect, font, text, len): {0, 0, w - 2, h - 2}
+80183C48 f TopScreen_Knob          # vt_TopScreen slot 0xE4 (page, knob 1..3, 0..127): FUN_800CC030 in the normal mode (patched by sample-knobs)
+800CC030 f Knob_ToEffect           # (page, knob, value): if the selected bus has an effect on, open the effect display and set it
+800CE420 f Page_HasEfxEdit         # (page): the effect edit object DAT_8059259C is one of its items
+800F8DB8 f PitchPanel_OnKnob       # pitch/speed panel slot 0xE4: CTRL 1 SPEED, 2 PITCH (VINYL: SPEED), 3 VOLUME; SHIFT: fine, FINE, PAN
+800F9120 f PitchPanel_KnobValue    # panel slot 0x164 (panel, knob, 0..127): the parameter value
+800F78F0 f PitchPanel_SetFromKnob  # panel slot 0x15C (panel, value, knob): PadStore_Set + PadParam_CopyToLinked
+800C15F0 f KnobPickup_Turn         # (pickup, value, knob, ?): applies once the knob reaches the value (slot 0x10)
+80098460 f PadParam_CopyToLinked   # (page, id, value, pad): copies to PAD LINK partners (DAT_80591B60 1) or the bank (2)
+80133B30 f Page_SelectedPad        # XPage slot 0x14C: pad store 0 * 16 + pad store 1
