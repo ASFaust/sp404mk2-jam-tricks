@@ -179,8 +179,8 @@ Gaps, with proposals:
   something new (the loop's position, a hit while listening) it calls `cpage_user_activity()`, as the tuner does
   ([custom-pages.md](custom-pages.md), "Screen saver"). So the saver never starts while a loop plays, and starts as
   usual on a still page.
-- **The sample mode row must work in Vamp**: BPM SYNC, GATE, LOOP, REVERSE, ROLL (GATE is locked today). Probably
-  the same as the effect buttons: pass the keys on to Roland's handler, check which pages it accepts.
+- ~~**The sample mode row must work in Vamp**~~: BPM SYNC, GATE, LOOP, REVERSE, ROLL. Built (2026-12-18) from the
+  decompiler, not tested on the device: see "The sample mode row" below.
 - **Sequence edit mode**: the VALUE wheel selects a part of the chain (an inverted box around its letter); pressing
   it opens a small menu, chosen with the wheel and a second press: MOVE, DELETE, DUPLICATE, REVERSE. The part that
   plays then needs another mark than the underline, e.g. a small dot above its letter.
@@ -188,6 +188,25 @@ Gaps, with proposals:
 - Decided against: unlocking PITCH on the pitch/speed panel in chromatic mode. Roland locks that knob there (stock
   behaviour, checked on the device), and with `chrom-voices` PITCH is added to every chromatic note, so the knob
   would transpose live. Left as Roland has it.
+
+### The sample mode row
+
+Keys `0x1D`..`0x21`, read from `TopScreen_HandleKey` (`0x800C9788`), not off the device:
+
+| Key | Button (inferred) | What Roland's handler does with the selected pad (`Page_SelectedPad`, XPage slot `0x14C`) |
+|---|---|---|
+| `0x1D` | BPM SYNC | toggles pad param `0x6E` TEMPO SYNC; SHIFT: all pads of the bank, pop-up BANK x SYNC ON/OFF |
+| `0x1E` | REVERSE | toggles `0x6A`; SHIFT: the whole bank; with VALUE held param `0x100` |
+| `0x1F` | LOOP | cycles `0x6B` together with `0x75` PLAY (`FUN_801339C8`) |
+| `0x20` | GATE | toggles bit 0 of `0x75` PLAY. SHIFT: a pad mute mode, only on the top screen (Roland checks the page) |
+| `0x21` | ROLL | on release, `0x91` for the held pads (`FUN_80135D40`); SHIFT: the roll rate `0x7B` (1-10) with a pop-up |
+
+Vamp's page did nothing with them. Now it does what the top screen does (`TopScreen_KeyDown`/`_KeyUp`): presses of all
+five and releases of GATE and ROLL go to `TopScreen_HandleKey`. The filters the top screen runs first
+(`FUN_8005A8B8`, `FUN_800C3F30`) act only in a MIDI controller mode (pick store `0x5D` = 2). On the chromatic page
+Roland's own rules stay: it passes REVERSE, LOOP and GATE and ignores BPM SYNC and ROLL. The loop plays pads
+through `Note_Play` like a pattern, so their GATE, LOOP and REVERSE settings apply to it too.
+**To check on the device:** that the button names match, the lights, and ROLL while a pad is held.
 
 ### Swing
 

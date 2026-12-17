@@ -514,9 +514,22 @@ static int effect_key(int down, int key)
     return 1;
 }
 
+/* The sample mode row (BPM SYNC, REVERSE, LOOP, GATE, ROLL) works on the selected pad as on the top
+   screen, which passes their presses, and the releases of GATE and ROLL, to TopScreen_HandleKey.
+   (Its filters before that act only in a MIDI controller mode.) SHIFT + GATE, a pad mute mode, is
+   for the top screen only: Roland checks the page. */
+static int sample_row_key(int down, int key)
+{
+    if (key < KEY_BPM_SYNC || key > KEY_ROLL || (!down && key < KEY_GATE))
+        return key >= KEY_BPM_SYNC && key <= KEY_ROLL;
+    TopScreen_HandleKey(cpage_object(), down, key);
+    REDRAW_FLAGS = 0xFFFF;              /* their lights */
+    return 1;
+}
+
 static int vamp_key_up(int key)
 {
-    return effect_key(0, key);
+    return effect_key(0, key) || sample_row_key(0, key);
 }
 
 static int vamp_key_down(int key)
@@ -533,6 +546,8 @@ static int vamp_key_down(int key)
         V->cmd_stop = 1;
         return 0;                       /* page.c: back */
     }
+    if (sample_row_key(1, key))
+        return 1;
     if (Key_IsHeld(KEY_SHIFT)) {        /* SHIFT + BANK will select the track */
         const char *text = command(key);
         if (text)

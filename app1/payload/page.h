@@ -22,6 +22,11 @@
 #define KEY_REC_SETTING 0x16
 #define KEY_PITCH_SPEED 0x18    /* opens page 4 (TopScreen_HandleKey) */
 #define KEY_DEL 0x1A
+#define KEY_BPM_SYNC 0x1D       /* the sample mode row, read from TopScreen_HandleKey (not off the device): */
+#define KEY_REVERSE 0x1E        /*   pad params 0x6E TEMPO SYNC, 0x6A REVERSE (SHIFT: the whole bank), */
+#define KEY_LOOP 0x1F           /*   0x6B with 0x75 PLAY (LOOP cycles them), 0x75 bit 0 (GATE), */
+#define KEY_GATE 0x20           /*   ROLL: 0x91 on release, SHIFT: the roll rate 0x7B */
+#define KEY_ROLL 0x21
 #define KEY_REC 0x1B
 #define KEY_EXIT 0x22
 #define KEY_COPY 0x23
