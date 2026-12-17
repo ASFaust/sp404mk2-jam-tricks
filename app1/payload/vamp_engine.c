@@ -64,6 +64,7 @@ void vamp_defaults(void)
     V->meter = V->want_meter = 0;
     V->quant = V->want_quant = 50;
     V->swing = V->want_swing = 50;
+    V->wheel_keys = 0;
     V->chords = 0;
     V->search.beat = 0;
 }

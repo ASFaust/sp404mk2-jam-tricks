@@ -101,6 +101,7 @@ struct vamp {
     volatile int8_t edit_dir;           /* MOVE: -1 left, 1 right */
     uint8_t edit_done;
     uint8_t sel_on, sel, menu, item;    /* the panel task's: a part selected; 1 its menu, 2 moving it */
+    uint8_t wheel_keys;                 /* the wheel came as keys 0x3F/0x40: ignore it as an encoder */
 
     /* undo (vamp_undo.c): a ring of snapshots of the loop */
     volatile uint32_t undo_n;           /* entries; read by the panel task for its pop-up */

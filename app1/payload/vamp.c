@@ -143,6 +143,7 @@ void vamp_enter(void)
     DRAWN = 0;
     SPLASH = 1;
     SPLASH_START = V->clock;
+    V->sel_on = V->menu = V->sel = V->item = 0;         /* the state isn't cleared at power-on */
     for (int k = 0; k < 3; k++) {
         KNOB_POS[k] = 0xFF;             /* unknown: the first turn counts */
         KNOB_MS[k] = 0;
@@ -686,6 +687,7 @@ static int vamp_key_down(int key)
         return 1;
     if (V->cells && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
+            V->wheel_keys = 1;
             edit_wheel(key == KEY_WHEEL_UP ? 1 : -1);
             return 1;
         }
@@ -718,7 +720,18 @@ static int vamp_key_down(int key)
     return 1;
 }
 
+/* The wheel as an encoder message, in case it doesn't come as keys on our page (not known yet) */
+static int vamp_encoder(int index, int delta)
+{
+    if (index != 0 || V->wheel_keys || !vamp_ready || !V->cells || Key_IsHeld(KEY_SHIFT)
+            || Page_HasEfxEdit(cpage_object()))
+        return 0;
+    edit_wheel(delta > 0 ? 1 : -1);
+    return 1;
+}
+
 const struct cpage vamp_page = {
+    .encoder = vamp_encoder,
     .draw = vamp_draw,
     .tick = vamp_tick,
     .key_down = vamp_key_down,
