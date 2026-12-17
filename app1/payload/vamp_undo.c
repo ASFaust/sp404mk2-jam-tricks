@@ -141,6 +141,7 @@ int vamp_undo(int32_t now)
     int c = vamp_pass(now);
     for (int i = 0; i < V->n; i++) {
         struct vnote *x = &V->notes[i];
+        x->pos = vamp_snap(x->raw, x->finer);   /* QUANT or SWING may have changed since */
         x->done = V->t0 + c * V->length + x->pos < now ? c : c - 1;
         x->by = LONG_AGO;
     }

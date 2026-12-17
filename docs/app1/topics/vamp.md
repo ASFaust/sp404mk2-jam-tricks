@@ -58,7 +58,7 @@ the last column.
 | CTRL 2 | Hint: AUTO, 4/4, 3/4 | yes (its place: proposed) | `m` |
 | CTRL 3 | Quantize strength; with SHIFT perhaps the grid | yes (grid: proposed) | `--quantize` |
 | Effect buttons | Effect off: turns it on and opens its page. On: opens its page. On its page: turns it off | yes | |
-| SHIFT + CTRL knobs | Second page of settings, if needed | yes | |
+| SHIFT + CTRL knobs | Second page of settings: SWING on CTRL 1 (built) | yes | |
 | SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
 | SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); BANK alone stays the bank | later version | |
 | SHIFT + VALUE wheel | Loop one beat longer / shorter | not in the first version | |
@@ -184,10 +184,23 @@ Gaps, with proposals:
 - **Sequence edit mode**: the VALUE wheel selects a part of the chain (an inverted box around its letter); pressing
   it opens a small menu, chosen with the wheel and a second press: MOVE, DELETE, DUPLICATE, REVERSE. The part that
   plays then needs another mark than the underline, e.g. a small dot above its letter.
-- **Swing** on SHIFT + a CTRL knob (the second page of knobs).
+- ~~**Swing**~~ on SHIFT + CTRL 1 (the second page of knobs). Built (2026-12-18), tested on the PC only, see "Swing" below.
 - Decided against: unlocking PITCH on the pitch/speed panel in chromatic mode. Roland locks that knob there (stock
   behaviour, checked on the device), and with `chrom-voices` PITCH is added to every chromatic note, so the knob
   would transpose live. Left as Roland has it.
+
+### Swing
+
+SHIFT + CTRL 1: SWING, OFF (50 %) to 75 %. While SHIFT is held, the top of the screen shows the second page of
+knobs (only SWING so far; CTRL 2 and 3 are free there, e.g. for the quantize grid).
+
+- It delays every second step of 8ths, or of 16ths when the riff was found in 16ths. A riff in triplets doesn't
+  swing. 50 % is straight, 66 % a triplet feel, 75 % a dotted one: the off-step moves by (swing - 50) % of two
+  steps.
+- Like QUANT it works on the playing loop and keeps the raw timing, so it can be turned back; it acts after
+  QUANT, so with QUANT 0 the player's own timing is moved.
+- Which notes: those nearest to an off-step as played. Notes played in later are swung the same way.
+- Test: `app1/proto/vamp/test_swing.py` (a bar of 8ths at 50, 58, 66, 75 %, on the C code).
 
 ### Undo
 

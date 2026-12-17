@@ -62,6 +62,7 @@ void vamp_defaults(void)
     V->once = V->want_once = 0;
     V->meter = V->want_meter = 0;
     V->quant = V->want_quant = 50;
+    V->swing = V->want_swing = 50;
     V->chords = 0;
     V->search.beat = 0;
 }
@@ -132,12 +133,22 @@ static int32_t find_grid(const struct vfound *f)
     return 0;
 }
 
-static int32_t snap(int32_t pos, int finer)
+/* Where a note plays: its raw position pulled to the grid by QUANT, then SWING delays every
+   second step of 8ths (16ths if the riff is in 16ths; triplets don't swing). */
+int32_t vamp_snap(int32_t pos, int finer)
 {
     float step = (float)V->length / (float)(V->beats * V->parts * finer);
     float x = (float)pos;
-    return iround(x + (float)V->quant * 0.01f * ((float)iround(x / step) * step - x));
+    int32_t at = iround(x + (float)V->quant * 0.01f * ((float)iround(x / step) * step - x));
+    if (V->swing <= 50 || V->parts == 3)
+        return at;
+    float pair = (float)V->length / (float)(V->beats * (V->parts == 4 ? 2 : 1));    /* two swing steps */
+    int k = iround(2.0f * x / pair);
+    if (k & 1)                          /* nearest to an off-step: 50 % straight, 75 % a dotted feel */
+        at += iround((float)(V->swing - 50) * 0.02f * 0.5f * pair);
+    return at;
 }
+#define snap vamp_snap
 
 /* start: LONG_AGO, or when beat 1 of the loop shall come (ONCE) */
 static void take_over(const struct vfound *f, int32_t now, int32_t start)
@@ -496,8 +507,9 @@ static void forget(void)
 
 static void settings(void)
 {
-    if (V->quant != V->want_quant) {
+    if (V->quant != V->want_quant || V->swing != V->want_swing) {
         V->quant = V->want_quant;
+        V->swing = V->want_swing;
         if (V->cells)
             for (int i = 0; i < V->n; i++)
                 V->notes[i].pos = snap(V->notes[i].raw, V->notes[i].finer);

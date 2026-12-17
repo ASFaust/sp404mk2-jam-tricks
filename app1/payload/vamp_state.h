@@ -66,6 +66,8 @@ struct vamp {
     /* settings; kept when the loop is cleared. want_*: from the knobs, the others in use */
     volatile uint8_t want_once, want_meter, want_quant, chords;
     uint8_t once, meter, quant;         /* once 0/1; meter 0 = AUTO, 3, 4; quant 0..100 % */
+    volatile uint8_t want_swing;        /* SHIFT + CTRL 1 */
+    uint8_t swing;                      /* 50 (straight) .. 75 % */
 
     /* listening */
     struct vheard heard[MAX_HIST];
@@ -118,6 +120,7 @@ void vamp_tick_engine(int32_t now);
 void vamp_defaults(void);               /* the settings at power-on */
 int32_t vamp_starts_in(int32_t now);    /* ONCE: time until the planned loop starts */
 int vamp_pass(int32_t now);             /* pass number, also for the display */
+int32_t vamp_snap(int32_t raw, int finer);      /* where a note plays: QUANT and SWING */
 /* vamp_undo.c; SMPL_TASK */
 void vamp_undo_clear(void);
 void vamp_undo_save(void);              /* before an edit */

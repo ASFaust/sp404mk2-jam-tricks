@@ -278,6 +278,7 @@ static void vamp_tick(int ms)
         return;
     int32_t now = V->clock;
     uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
+    sum = sum * 31 + V->want_swing * 2u + (Key_IsHeld(KEY_SHIFT) != 0);     /* SHIFT: the second page */
     if (V->cells) {
         int pass = vamp_pass(now);
         sum = sum * 31 + (uint32_t)(now - V->t0 - pass * V->length) / (uint32_t)(V->length / 64 + 1);
@@ -332,23 +333,30 @@ static int knob_used(int knob)
     return knob == 3;
 }
 
-/* They stand above the screen in the same order: name above value, as sample-knobs shows them */
+/* They stand above the screen in the same order: name above value, as sample-knobs shows them.
+   With SHIFT the second page: SWING on CTRL 1. */
 static void draw_settings(cpage_ctx *ctx)
 {
-    static const char *const names[3] = {"RIFF", "METER", "QUANT"};
+    int second = Key_IsHeld(KEY_SHIFT) != 0;
+    static const char *const names[2][3] = {{"RIFF", "METER", "QUANT"}, {"SWING", 0, 0}};
     char quant[8], *p = put_int(quant, V->want_quant);
     p = put(p, "%");
     *p = 0;
-    const char *values[3] = {V->want_once ? "ONCE" : "TWICE",
-                             V->want_meter == 4 ? "4/4" : V->want_meter == 3 ? "3/4" : "AUTO", quant};
+    char swing[8];
+    p = put_int(swing, V->want_swing);
+    p = put(p, "%");
+    *p = 0;
+    const char *values[2][3] = {{V->want_once ? "ONCE" : "TWICE",
+                                 V->want_meter == 4 ? "4/4" : V->want_meter == 3 ? "3/4" : "AUTO", quant},
+                                {V->want_swing > 50 ? swing : "OFF", 0, 0}};
     for (int i = 0; i < 3; i++) {
         int cx = GFX_W * (2 * i + 1) / 6;
-        if (!knob_used(i + 1))
+        if (second ? !names[1][i] : !knob_used(i + 1))
             continue;
         gfx_font(ctx, FONT_3X5);
-        gfx_text_centred(ctx, cx, 0, names[i]);
+        gfx_text_centred(ctx, cx, 0, names[second][i]);
         gfx_font(ctx, FONT_P);
-        gfx_text_centred(ctx, cx, 6, values[i]);
+        gfx_text_centred(ctx, cx, 6, values[second][i]);
     }
     gfx_fill(ctx, 0, BAR_H - 1, GFX_W - 1, BAR_H - 1);
 }
@@ -452,7 +460,8 @@ static void vamp_knob(int knob, int v)
         Knob_ToEffect(cpage_object(), knob, v);
         return;
     }
-    if (!vamp_ready || Key_IsHeld(KEY_SHIFT) || !knob_used(knob))       /* SHIFT: a second page, later */
+    int second = Key_IsHeld(KEY_SHIFT) != 0;    /* the second page: SWING on CTRL 1 */
+    if (!vamp_ready || (second ? knob != 1 : !knob_used(knob)))
         return;
     int k = knob - 1, moved = v - KNOB_POS[k];
     uint32_t now = SYS_MS;
@@ -460,7 +469,9 @@ static void vamp_knob(int knob, int v)
         return;
     KNOB_POS[k] = (uint8_t)v;
     KNOB_MS[k] = now;
-    if (knob == 1)
+    if (second)
+        V->want_swing = (uint8_t)(50 + (v * 26 >> 7));         /* 50 (off) .. 75 % */
+    else if (knob == 1)
         V->want_once = v < 64;
     else if (knob == 2)
         V->want_meter = v < 43 ? 0 : v < 86 ? 4 : 3;

@@ -30,19 +30,20 @@ int host_get(int what) {
     switch (what) { case 0: return V->cells; case 1: return V->length; case 2: return V->t0;
     case 3: return V->beats; case 4: return V->first; case 5: return V->n; case 6: return V->recording;
     case 7: return V->found_ready; case 8: return V->found.length; case 9: return V->found.one;
-    case 10: return V->found.beats; case 11: return V->found.n; default: return V->letters[what - 100]; } }
+    case 10: return V->found.beats; case 11: return V->found.n; case 12: return V->parts; default: return V->letters[what - 100]; } }
 void host_set(int once, int meter, int quant) { V->want_once = once; V->want_meter = meter; V->want_quant = quant; }
 void host_rec(void) { V->rec_asked++; }
+void host_swing(int s) { V->want_swing = s; }
 void host_double(void) { V->double_asked++; }
 void host_undo(void) { V->undo_asked++; }
 void host_clear(void) { V->cmd_clear = 1; }
 int host_undo_n(void) { return V->undo_n; }
 /* n notes in one cell, saved k times: the journal keeps what fits, and gives back the newest first */
 int host_stress(int n, int k) {
-    V->cells = 1; V->length = 24000; V->t0 = 0; V->first = 0;
+    V->cells = 1; V->length = 24000; V->t0 = 0; V->first = 0; V->beats = 4; V->parts = 1; V->quant = 0; V->swing = 50;
     for (int s = 0; s < k; s++) {
         V->n = n;
-        for (int i = 0; i < n; i++) { V->notes[i].pos = s * 1000 + i; V->notes[i].note = 1; V->notes[i].cell = 0; }
+        for (int i = 0; i < n; i++) { V->notes[i].pos = V->notes[i].raw = s * 1000 + i; V->notes[i].finer = 1; V->notes[i].note = 1; V->notes[i].cell = 0; }
         vamp_undo_save();
     }
     int got = 0;
