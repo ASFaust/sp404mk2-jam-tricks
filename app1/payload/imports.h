@@ -1,6 +1,6 @@
 /* Every address in Roland's firmware that the payload uses, with its value in v5.52.
 
-   imports.S puts them in a table at the start of the payload (0x83FE0000), each word with its
+   imports.S puts them in a table at the start of the payload (0x83FC0000), each word with its
    own symbol imp_<name>. The payload reads addresses only from there, so the web patcher can
    write the addresses it finds in another firmware version into the table and leave the rest
    of the payload as built (docs/app1/topics/web-patcher.md). make_image.py checks that no other

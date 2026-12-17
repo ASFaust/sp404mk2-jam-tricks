@@ -176,9 +176,10 @@ Gaps, with proposals:
   others (SINGLE), DEL. Complicated: probably a journal of edits, or snapshots of the loop, within the 16 KB.
 - **Tracks** (SHIFT + BANK). Complicated too. Includes the open case of a new empty track while something already
   sets the BPM (see "The looper on the SP").
-- **The screen saver fights with Vamp.** The page changes on its own while nobody touches the SP, so it must call
-  `cpage_user_activity()` as the tuner does ([custom-pages.md](custom-pages.md), "Screen saver"); perhaps only
-  while a loop plays.
+- ~~**The screen saver fights with Vamp.**~~ Built (2026-12-18), not tested on the device: whenever the page shows
+  something new (the loop's position, a hit while listening) it calls `cpage_user_activity()`, as the tuner does
+  ([custom-pages.md](custom-pages.md), "Screen saver"). So the saver never starts while a loop plays, and starts as
+  usual on a still page.
 - **The sample mode row must work in Vamp**: BPM SYNC, GATE, LOOP, REVERSE, ROLL (GATE is locked today). Probably
   the same as the effect buttons: pass the keys on to Roland's handler, check which pages it accepts.
 - **Sequence edit mode**: the VALUE wheel selects a part of the chain (an inverted box around its letter); pressing

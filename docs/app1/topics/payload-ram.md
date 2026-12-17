@@ -10,7 +10,7 @@ SDRAM). Our hooks run constantly (`hook_audio_rx` every 1.33 ms, `hook_idle`, th
 thunks), so any settings save could run garbage.
 
 Since then the payload is still *stored* at flash `0x60308000` but *runs* from SDRAM
-`0x83FE0000`. Roland's own start-up copies it there, through a copy of the scatter-load
+`0x83FC0000` (`0x83FE0000` until 2026-12-18). Roland's own start-up copies it there, through a copy of the scatter-load
 table with one more entry.
 
 **Rule: nothing of ours may execute from flash.**
@@ -46,16 +46,19 @@ cache misses during an erase became nearly certain.
   relative to that address (Roland's: `0x5AC`, `0x66C` → table `0x6008062C`..`0x600806EC`,
   12 entries of {source, destination, size, handler}). There's no room after the table.
 - `make_image.py` (`add_payload_copy`) writes a copy of the 12 entries plus
-  `{0x60308000, 0x83FE0000, size, __scatterload_copy 0x600800E4}` to flash `0x60307F00` (in
+  `{0x60308000, 0x83FC0000, size, __scatterload_copy 0x600800E4}` to flash `0x60307F00` (in
   the padding between APP1's end and the payload) and changes the two words to point at it.
   The copy handler moves 16-byte blocks, so the payload is padded to a multiple of 16.
-- `app1/payload/payload.ld` links at `0x83FE0000` (64 KB, asserted). All jumps from Roland's code
+- `app1/payload/payload.ld` links at `0x83FC0000`. The range is 256 KB up to MPU region 9: up to 64 KB of code (asserted), then
+  the state blocks of `ram.h`, most of it Vamp's (120 KB). It was 64 KB until 2026-12-18, when Vamp's undo and
+  tracks needed room; the web patcher shrinks the skip-back buffer for releases whose buffer reaches into it
+  (v4.07, by 80 KB of 7.25 MB), and v5.52's buffer ends far below. All jumps from Roland's code
   into ours go through absolute address words (`ldr.w pc, [pc, #n]` or vtable words), so the
   64 MB distance doesn't matter.
 - `app1/tools/build_elf.py` replays the patched table the same way, which is how the build was
-  checked: the region at `0x83FE0000` equals the flash bytes.
+  checked: the region at `0x83FC0000` equals the flash bytes.
 
-## Why `0x83FE0000` is free
+## Why `0x83FC0000`..`0x83FF0000` is free
 
 - The looper/skip-back buffer is `0x8383A424`..`0x83F7A424`. Its start and end are built with
   `movw/movt` in 7 places (Tallfree shrinks it by changing them). Above it, up to MPU region 9

@@ -50,7 +50,7 @@ ITCM_CODE_SIZE = 0x1F800
 # (docs/app1/topics/payload-ram.md). The updater accepts images up to flash 0x3FF000.
 FLASH_BASE = 0x60080000
 PAYLOAD_FLASH = 0x60308000
-PAYLOAD_RAM = 0x83FE0000
+PAYLOAD_RAM = 0x83FC0000                # 256 KB up to MPU region 9: code, then ram.h's state
 PAYLOAD_RAM_LIMIT = 0x83FF0000
 IMAGE_LIMIT = 0x6037F000 + 0x80000      # flash 0x3FF000
 

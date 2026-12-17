@@ -170,7 +170,7 @@ Code in `app1/payload/`, built and appended by `app1/tools/make_image.py` (patch
   `range_chrom_24` is the `0x9B` case of `Param_GetRange` (±24), reached via the switch entry at
   `0x800D373A` → `0x800ED544` (`ldr.w pc, [pc, #0xC]`) → word at `0x800ED554`.
 - `app1/payload/payload.ld`: stored at flash `0x60308000` (after APP1's end at `0x60307A00`), runs
-  from SDRAM `0x83FE0000` (copied at boot; [payload-ram.md](payload-ram.md)). No writable
+  from SDRAM `0x83FC0000` (copied at boot; [payload-ram.md](payload-ram.md)). No writable
   globals allowed.
 - `app1/payload/test_inkey.c`: host test of the layout for all scales × roots × offsets, including
   Roland's own scale check (`gcc -DHOST_TEST ... && app1/build/test_inkey`).

@@ -98,6 +98,7 @@ extern struct vamp vamp_state;
 #else
 #include "ram.h"
 #define V ((struct vamp *)VAMP_LOOP_RAM)
+_Static_assert(sizeof(struct vamp) <= VAMP_LOOP_RAM_SIZE, "struct vamp doesn't fit VAMP_LOOP_RAM");
 #endif
 
 /* vamp_engine.c; call from SMPL_TASK only */

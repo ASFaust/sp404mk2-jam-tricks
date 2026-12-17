@@ -1,4 +1,4 @@
-/* The import table (imports.h): first in the payload, so it starts at 0x83FE0000. */
+/* The import table (imports.h): first in the payload, so it starts at 0x83FC0000. */
 #include "imports.h"
 
         .syntax unified

@@ -283,6 +283,7 @@ static void vamp_tick(int ms)
     }
     if (sum != DRAWN) {
         DRAWN = sum;
+        cpage_user_activity();          /* the page moves: the screen saver would draw over it */
         cpage_redraw();
     }
 }

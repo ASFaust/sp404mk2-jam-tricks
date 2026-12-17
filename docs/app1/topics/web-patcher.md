@@ -67,7 +67,7 @@ working when Roland releases a new version with small changes.
 ## To do (in order)
 
 1. ~~**Move our state out of MPU region 9.**~~ Done (2026-10-28, offline): `ram.h` puts it in
-   the top 8 KB of the payload's 64 KB (`0x83FEE000`..), normal cacheable memory (only the CPU
+   the top 8 KB of the payload's range (`0x83FEE000`..), normal cacheable memory (only the CPU
    touches it); `payload.ld` asserts the code ends below. Works on the device (2026-10-28).
 2. ~~**Pattern manifest.**~~ Done: `anchors.py` (rules and how they are derived in its docstring).
 3. ~~**Resolver in `patcher.js`**~~ Done: `resolve(original, data)` returns a plan for
@@ -188,9 +188,9 @@ table). Its start and end are built with `movw`/`movt`:
   runs on devices with 2.5 MB). Skip-back capacity is 5/7.25 of the buffer, i.e. proportional.
 
 **Decision:** the payload keeps a fixed range directly under the fixed boundary,
-`0x83FF0000 − size` (today `0x83FE0000`, 64 KB). The patcher sets the buffer end to
+`0x83FF0000 − size` (today `0x83FC0000`, 256 KB; 64 KB until 2026-12-18). The patcher sets the buffer end to
 `min(end, payload start)`. With today's firmware this changes nothing; if Roland's static data
-grows into our range, the buffer gives up the difference (≤ 64 KB of 7.25 MB). The payload
+grows into our range, the buffer gives up the difference (≤ 256 KB of 7.25 MB; v4.07 loses 80 KB). The payload
 address depends only on the payload size, never on the firmware version, so the payload is
 still linked once, offline.
 
@@ -206,7 +206,8 @@ Checks before writing (refuse on any failure):
 - The scatter-load table has no region overlapping the payload range.
 
 (Correction: a first scan flagged v4.07 because it builds `0x83FDxxxx` addresses. That is the
-buffer end `0x83FD4224`, below `0x83FE0000`, so our range was free there too.)
+buffer end `0x83FD4224`, below `0x83FE0000`, so the 64 KB range was free there too. The 256 KB
+range since 2026-12-18 takes 80 KB of that buffer.)
 
 ## Design
 
@@ -217,7 +218,7 @@ buffer end `0x83FD4224`, below `0x83FE0000`, so our range was free there too.)
   checks and writes.
 - **Payload imports (done).** Every Roland address the payload uses is listed once in
   `app1/payload/imports.h` (name, v5.52 value). `imports.S` puts them first in the payload:
-  at `0x83FE0000` the word `"IMP1"`, the count (69), then one word per import, symbol
+  at `0x83FC0000` the word `"IMP1"`, the count (69), then one word per import, symbol
   `imp_<name>`. C code calls through them (`IMP(Key_IsHeld)`); the trampolines in `hooks.S`
   load the continuation address into `r12` (free at those points) and `ldr.w pc, [r12]`.
   The patcher overwrites table words and nothing else in the payload. For v5.52 the table holds
