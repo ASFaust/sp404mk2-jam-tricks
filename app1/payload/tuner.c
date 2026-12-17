@@ -23,22 +23,11 @@ const volatile uint8_t tuner_probes = 0;
 
 #define REG(a) (*(volatile uint32_t *)(a))
 
-#define TopScreen_KeyDown ((int (*)(void *, int))IMP(TopScreen_KeyDown))  /* top screen vtable slot 0x18 */
-#define UI_GetCurrentPage ((int (*)(void))IMP(UI_GetCurrentPage))
-#define Key_IsHeld ((int (*)(int))IMP(Key_IsHeld))
-#define PadStore_Get ((int (*)(void *, int, int))IMP(PadStore_Get))
-#define PadStore_Set ((void (*)(void *, int, int, int))IMP(PadStore_Set))
-#define PAD_STORE ((void *)IMP(g_pad_store))    /* value 0 = current bank 0..9 */
-#define BANK_KEY_LAST (*(volatile uint8_t *)IMP(g_bank_key_last))
-#define BANK_KEY_INDEX (*(volatile uint8_t *)IMP(g_bank_key_index))
-#define BANK_F_TO_J ((volatile uint8_t *)IMP(g_bank_f_to_j))  /* per bank key A..E: showing F..J */
-#define PAGE_TOP 1
 #define PickStore_Get ((int (*)(void *, int, int))IMP(PickStore_Get))
 #define ExtSource_Toggle ((void (*)(void *, int))IMP(ExtSource_Toggle))  /* (unused, key down) */
 #define PICK_STORE ((void *)IMP(g_pick_store))
 #define PICK_EXT_SOURCE 0x25                    /* EXT SOURCE on (store +0x5C) */
 
-#define SAVED_BANK REG(TUNER_RAM + 0x00)
 #define CENTS (*(volatile float *)(TUNER_RAM + 0x04))   /* smoothed pitch, cents above C0 */
 #define MAGIC_REG REG(TUNER_RAM + 0x08)
 #define VIEW REG(TUNER_RAM + 0x0C)      /* 0 tuner, 1 input probe, 2-4 sample probe (VALUE press) */
@@ -332,40 +321,10 @@ static int tuner_key_down(int key)
     return 0;
 }
 
-static const struct cpage tuner_page = {
+const struct cpage tuner_page = {       /* opened by combo.c */
     .open = tuner_open,
     .close = tuner_close,
     .draw = any_draw,
     .tick = tuner_tick,
     .key_down = tuner_key_down,
 };
-
-/* --- BANK A + BANK B on the top screen --- */
-
-static void restore_bank(int bank)      /* as TopScreen_HandleKey before DJ mode */
-{
-    if (bank < 0 || bank > 9)
-        return;
-    PadStore_Set(PAD_STORE, 0, bank, 0);
-    BANK_KEY_LAST = (uint8_t)(KEY_BANK_A + bank % 5);
-    for (int i = 0; i < 5; i++)
-        BANK_F_TO_J[i] = 0;
-    BANK_KEY_INDEX = 0;
-    if (bank > 4)
-        BANK_F_TO_J[bank % 5] = 1;
-}
-
-/* Top screen vtable slot 0x18 (key down), word 0x8022CE74. */
-int hook_top_key_down(void *page, int key)
-{
-    if ((key == KEY_BANK_A || key == KEY_BANK_B) && UI_GetCurrentPage() == PAGE_TOP) {
-        int other = key == KEY_BANK_A ? KEY_BANK_B : KEY_BANK_A;
-        if (Key_IsHeld(other)) {
-            restore_bank((int)SAVED_BANK);
-            cpage_open(&tuner_page);
-            return 1;
-        }
-        SAVED_BANK = (uint32_t)PadStore_Get(PAD_STORE, 0, 0);
-    }
-    return TopScreen_KeyDown(page, key);
-}

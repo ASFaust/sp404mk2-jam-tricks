@@ -15,12 +15,14 @@
  * right edge of every screen, the level of all 16 channels the audio task receives from the
  * BMC (8 stereo words), and marks the word the recorder takes. To find out whether the dry
  * instrument input reaches us in some mode (sampling standby, recording, resampling).
- * Each patch sets its flag; both share hook_panel_event.
+ * Each patch sets its flag; both share hook_panel_event, and Vamp (vamp.c) uses it too.
  */
 #include <stdint.h>
 
 #include "imports.h"
 #include "ram.h"
+
+void vamp_panel_tick(void);                     /* vamp.c */
 
 #define REG(a) (*(volatile uint32_t *)(a))
 
@@ -284,5 +286,6 @@ void hook_panel_event(void *task, int event)
             meter_update();
         if (meter_rx)
             rx_update();
+        vamp_panel_tick();                      /* does nothing unless Vamp is open */
     }
 }

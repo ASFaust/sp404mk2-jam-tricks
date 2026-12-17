@@ -17,10 +17,22 @@
 #define CPAGE_HOST_ID 93        /* a placeholder page nothing compares against */
 
 /* Key codes (message types 5/6). Pads are 0x00..0x0F. */
+#define KEY_PATTERN_SELECT 0x14 /* these and the next: read off the device on Vamp's page */
+#define KEY_PATTERN_EDIT 0x15
+#define KEY_REC_SETTING 0x16
+#define KEY_PITCH_SPEED 0x18    /* opens page 4 (TopScreen_HandleKey) */
+#define KEY_DEL 0x1A
+#define KEY_REC 0x1B
 #define KEY_EXIT 0x22
+#define KEY_COPY 0x23
+#define KEY_BUS 0x24            /* changes what the effect buttons do (EfxButton); BUS FX, probably */
 #define KEY_BANK_A 0x25         /* .. BANK E 0x29 */
 #define KEY_BANK_B 0x26
+#define KEY_BANK_C 0x27
+#define KEY_BANK_E 0x29
 #define KEY_SHIFT 0x2A
+#define KEY_EFFECT_1 0x2B       /* .. 0x30, the six effect buttons */
+#define KEY_EFFECT_6 0x30       /* MFX */
 #define KEY_VALUE_PRESS 0x31
 #define KEY_WHEEL_DOWN 0x3F     /* VALUE wheel, as keys (as the chromatic page reads it) */
 #define KEY_WHEEL_UP 0x40
@@ -35,6 +47,8 @@ struct cpage {
     int (*key_down)(int key);           /* return 1 if handled; unhandled EXIT goes back */
     int (*key_up)(int key);
     int (*encoder)(int index, int delta);   /* turn of an encoder; index 0 = VALUE */
+    int (*pad)(void *page, int down, int pad, int velocity);   /* 0 = the pads do nothing */
+    void (*knob)(int knob, int value);      /* CTRL 1..3, position 0..127 */
     int tick_ms;                        /* 0 = Roland's 50 ms */
 };
 
@@ -46,6 +60,8 @@ void cpage_close(void);
 void cpage_redraw(void);
 /* The page that is open and showing, or 0. */
 const struct cpage *cpage_current(void);
+/* Its XPage object, for Roland functions that take a page. */
+void *cpage_object(void);
 /* Count as user activity, as a key press does: restarts the screen saver's countdown and
    ends the saver if it's showing. For pages with live content and no keys pressed (the saver
    draws over the page and the two would fight). */
@@ -64,6 +80,7 @@ enum {
     FONT_BB1 = 3,       /* 12 x 14 */
     FONT_L1 = 5,        /* 21 x 21 */
     FONT_L3 = 7,        /* 18 x 22 */
+    FONT_P = 14,        /*  6 x 7  */
     FONT_PBOLD = 15,    /*  9 x 9  */
     FONT_S2 = 19,       /* 12 x 13 */
     FONT_7SEG = 25,     /* 34 x 48, characters 0..58: digits and a few signs */

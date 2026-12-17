@@ -103,8 +103,25 @@
     /* CTRL 1-3 on the main screen (sampleinfo.c) */ \
     X(TopScreen_Knob,               0x80183C49) /* vt_TopScreen slot 0xE4 */ \
     X(Page_HasEfxEdit,              0x800CE421) /* (page): an effect edit item is open on it */ \
+    X(Knob_ToEffect,                0x800CC031) /* (page, knob 1..3, value): the effect on the bus */ \
+    X(EfxEdit_OpenOn,               0x800BD801) /* (page, 1): put the effect display on the page */ \
+    X(Efx_Get,                      0x800DA011) /* (g_efx, id, bus) */ \
+    X(g_efx,                        0x82DFEED0) \
+    X(g_efx_mfx_shown,              0x802459D0) /* int per bus: MFX's effect when it was last turned on */ \
+    X(g_current_page,               0x80245880) /* u16 */ \
     X(PadParam_CopyToLinked,        0x80098461) /* (page, id, value, pad): PAD LINK copies */ \
-    X(Panel_RequestRedraw,          0x800D0019)
+    X(Panel_RequestRedraw,          0x800D0019) \
+    /* Vamp (vamp.c) */ \
+    X(Page_HandlePad,               0x800C7DB9) /* (page, down, pad, velocity): the pads of most pages */ \
+    X(TopScreen_HandleKey,          0x800C9789) /* (page, down, key) */ \
+    X(SeqClock_Tick_cont,           0x80004F79) /* after the 8 bytes vamp replaces */ \
+    X(g_seq_state,                  0x80592244) \
+    X(NoteCapture_cont,             0x800BD5A9) /* after the 8 bytes vamp replaces */ \
+    X(SmplTask_OnEvent,             0x80194739) /* SMPL_TASK vtable slot 0x20: pads, pattern notes, ... */ \
+    X(g_smpl_task,                  0x202ACD00) \
+    X(Task_SetBits,                 0x800C2639) /* (task, bits): wakes a task, also from interrupts */ \
+    X(Note_Play,                    0x80067A69) /* (type, pad, velocity, note byte), as patterns do */ \
+    X(ChromMode_ForPad,             0x800226E1) /* (pad): 0 MONO, 1 LEGATO, 2 POLY */
 
 #define IMPORTS_MAGIC 0x31504D49        /* "IMP1": then the entry count, then the entries */
 

@@ -66,7 +66,7 @@ layout, at `+0x38`) see the event first and then calls the slot a screen overrid
 | 6 key up | `0x1C`: items, `0xDC` | | `key_up` |
 | 7 encoder | `0x20`: items, `0xE0` | unhandled VALUE turn scrolls the items | `encoder` |
 | 8 tick | `0x5C`: `0xD0(50)`, items | | `tick`, then the draw `cpage_redraw()` asked for |
-| 9 knob | `0x60` → `0xE4` | | — |
+| 9 knob | `0x60` → `0xE4` | | `knob` |
 
 Our vtable is XPage's 0x158 bytes copied into RAM (`PAGE_RAM`, `app1/payload/ram.h`) with our
 functions in `0xC8`, `0xCC`, `0xD0`, `0xD8`, `0xDC`, `0xE0`, `0x114`, `0x11C`. The layout slot
@@ -78,6 +78,25 @@ also overrides the raw key slots `0x18`/`0x1C`.
 Key codes (message 5/6 `a`): pads `0x00`–`0x0F`, EXIT `0x22`, BANK A–E `0x25`–`0x29`,
 SHIFT `0x2A`, effect buttons `0x2B`–`0x30`, VALUE press `0x31`, VALUE wheel as keys `0x3F`
 (down) / `0x40` (up). Encoder 0 (message 7) is VALUE.
+
+### Pads, and moving on to other pages
+
+From the decompiler (2026-12-17), except where noted. `page.c` (`pad`, `knob` callbacks) and the patch `vamp`
+use this; the patch `vamp` works on the device.
+
+- **Pads don't play on our pages** (seen on the device with the tuner; an earlier note here said the
+  opposite). XPage's pad slots `0xFC` (down) and `0x100` (up) don't play anything.
+- Roland's pages call one shared pad routine, `FUN_800c7db8 (page, down, pad, velocity)`. It picks the
+  sample, sets the current pad, plays it through `FUN_800cdbd0` (chromatic too, when param `0xBF` is on)
+  and handles SHIFT + pad. About 30 pages use it, so a page of ours can forward its pads to it.
+- **SHIFT + pad 4** there asks for page `0x18` (chromatic), but only from a fixed list of pages, which 93
+  isn't on. `vamp.c` calls `UI_RequestPage(0x18)` itself.
+- **EXIT from chromatic** is `UI_RequestBack`. Going back depends on the levels in the page records:
+  a request drops every page of a higher level from the back stack. Chromatic is `0x14` and our host
+  page `0x19`, so EXIT would skip our page. The patch `vamp` sets the host to `0x0A`, like DJ mode. The
+  effect page (74) is `0x19` and should then also return to us.
+- `cpage_dispatch` keeps our page open in its state until it is left by going back, so that it can be
+  built again when the page on top of it closes.
 
 ### Drawing
 
@@ -99,7 +118,7 @@ Drawing marks the bitmap rows dirty and the display task sends them to the LCD
 (`Bitmap_MarkDirty`). That also works from a tick, which `app1/payload/meter.c` already relies on.
 `page.c` wraps it all as `gfx_*` (with a line function of our own; the surfaces have none).
 
-Fonts (`g_fonts`, name, cell width × height):
+Fonts (`g_fonts`, name, cell width × height; `tools/spfont.py` draws them all):
 
 | id | name | size | id | name | size |
 |---|---|---|---|---|---|
@@ -134,6 +153,4 @@ something new, or the saver starts and both draw.
   baseline? Does text draw its background, or only the ink?
 - Which characters do the 7SEG fonts have between `'0'` and 58 (`':'`)? Letters are
   missing, so note names need another font.
-- Pads still play while one of our pages is open (XPage passes them on). Is that what we want
-  for every page?
 - Relocating `g_page_records` for real new ids, if one shared host ever isn't enough.

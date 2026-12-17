@@ -1,0 +1,424 @@
+# Vamp: a pattern-recognizing note looper for chromatic mode
+
+Working title. A *vamp* is a short passage repeated until the player moves on. Alternatives:
+Riff Catcher, Ostinato, Riff Loop.
+
+## Summary
+
+**State (2026-12-17): the looper runs on the PC (steps 1-2). Its first version for the SP works on the
+device: beats or riffs, the screen, knobs, ONCE, effects and PITCH/SPEED were all used while jamming. Practice
+(REC off on an empty track) is built but only tested on the PC. What comes next: "Next" below.**
+
+Play a riff a few times in chromatic mode. The SP recognizes the repeating part and its BPM,
+then loops it, so you can play over it and add layers. It loops **notes**, not audio, so it
+doesn't need the audio routing that blocks the [audio looper](looper.md), and a loop can be
+quantized, edited and saved as a pattern.
+
+**What Vamp is for** (the user, after the second device test, 2026-12-17): "we smoothed the one step that
+always really bothered me: get the first loop going, after that just layer layer layer. That first loop is
+really what vamp does for you. The rest is kind of just a sequencer built on top of that." So the start has
+to stay this simple, and settings that only matter there don't belong on the screen later.
+
+First goal: **one track, with good pattern and BPM recognition.** The rest builds on that.
+
+## The idea (from the user)
+
+- In chromatic mode with an instrument, press REC: a new page opens. Play a pattern.
+- Repetition is detected in the notes played, which gives the loop and the BPM.
+- The BANK buttons are tracks. The first pattern sets the BPM and goes into A/F; then play over
+  it to record the next. BANK buttons mute and unmute. Their LEDs show unused, playing, muted,
+  recording (recording perhaps on the REC light instead).
+- If a pattern is already playing on entry, it sets the BPM.
+- EXIT asks "Save to pattern?" and saves all unmuted tracks together into a slot, chosen as
+  elsewhere on the SP (free slots blink, BANK buttons pick the bank).
+- Quantization: align the detected pattern to the beat.
+
+Later:
+- Change instrument between tracks (bass line first, then a lead).
+- Tracks of different lengths, for constantly shifting combinations.
+- Variations: play a different note every second pass, and the track becomes a pattern twice as
+  long with that change. (Now done with ×2, see "The loop: three rules".) Needs a polyphony setting per track, so a new note replaces an old one.
+
+## Controls on the SP
+
+From the user (2026-12-17), after playing with the PC version. What is built so far: "The looper on the SP".
+This replaces what the idea above says about REC, EXIT and the BANK buttons. Key `live.py` uses today in
+the last column.
+
+| Control | In Vamp | Decided | PC |
+|---|---|---|---|
+| BANK B + BANK C | Enter Vamp, from the normal screen, so a loop can also start with a beat. Like the [tuner](tuner.md) on A + B | yes | |
+| EXIT | "Save to pattern?"; EXIT again leaves without saving | yes | `q` |
+| REC | REC / REHEARSAL: is what you play recorded into the loop? | yes | `r` |
+| DEL | Clear: forget everything and listen from here on | proposed; the user also considered START/END | Enter |
+| COPY | x2 | yes | `x` |
+| SHIFT + PATTERN SELECT | Undo (printed on the device) | yes | none yet |
+| REC SETTING | SINGLE / CHORD | yes | `c` |
+| CTRL 1 | Riff played ONCE or TWICE | yes (its place: proposed) | `o` |
+| CTRL 2 | Hint: AUTO, 4/4, 3/4 | yes (its place: proposed) | `m` |
+| CTRL 3 | Quantize strength; with SHIFT perhaps the grid | yes (grid: proposed) | `--quantize` |
+| Effect buttons | Effect off: turns it on and opens its page. On: opens its page. On its page: turns it off | yes | |
+| SHIFT + CTRL knobs | Second page of settings, if needed | yes | |
+| SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
+| SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); BANK alone stays the bank | later version | |
+| SHIFT + VALUE wheel | Loop one beat longer / shorter | not in the first version | |
+| Screen | The chain (A A B B) of the selected track | yes | last line |
+
+Clashes with Roland's functions (shortcut list for v4.00, and [looper.md](looper.md)):
+- SHIFT + REC was the first choice for entering. It is TR-REC while a pattern plays, so the user moved
+  Vamp to BANK B + BANK C. The first of the two keys switches the bank; put it back, as the tuner does.
+  B now belongs to both pairs, so saving the bank has to be shared with the tuner's hook.
+- **The CTRL knobs control the effects only while the effect's page is open**; otherwise they belong to
+  Vamp, with SHIFT for a second set. So an effect takes two presses to turn off from the Vamp page.
+  EXIT goes back to Vamp with the effect on, without the save question. In Vamp only.
+- BANK VOLUME, SOUND GENERATOR (SHIFT + REC SETTING) and BANK PROTECT (SHIFT + COPY) aren't reachable
+  in Vamp, or have to be passed on.
+
+**Pads and chromatic inside Vamp** don't have to be rebuilt; Roland's own code can be called, see "Pads,
+and moving on to other pages" in [custom-pages.md](custom-pages.md). Consequences for the design:
+- The looper runs apart from its page, so that the loop goes on while another page is open.
+- In chromatic, Roland's page gets the keys. REC, DEL, COPY and undo have to be caught there while
+  Vamp runs (`hook_chrom_on_key` already sits in front of that page), and the chain needs a spot on it.
+
+**First test version** (2026-12-17, patch `vamp`, `app1/payload/vamp.c` and `combo.c`): only the page, no
+looper. BANK B + BANK C opens it with a start screen (drawn by `app1/tools/vamp_splash.py`); pads and BANK
+buttons work, SHIFT + 4 opens chromatic, EXIT there comes back. The page shows the code of the last button.
+Tested on the device: it opens and the bank stays the same, SHIFT + 4 opens chromatic, EXIT works, and the
+tuner still opens on A + B. Button codes read off the page (hex): COPY 23, DEL 1A, REC 1B, PATTERN SELECT 14,
+PATTERN EDIT 15, REC SETTING 16, effect buttons 2B to 30.
+
+The start screen is animated since then (2 s, anything you touch skips it): the jaw slams down, the letters
+appear, two drops fall, the bite drops away from the page. On the device it looks great
+but runs at an uneven speed, see "Clocks" below.
+
+### The looper on the SP
+
+Patch `vamp`. `vamp_engine.c` and `vamp_find.c` are `engine.py` and `detect.py` in C; `vamp_state.h` holds
+the state, `vamp.c` ties them into the firmware. The first version (TWICE only, no knobs) works on the
+device; then beats, the new screen, the knobs, effects and PITCH/SPEED.
+REC off on an empty track is only tested on the PC.
+
+| Part | Where it runs | Hook |
+|---|---|---|
+| Clock, 32 units of 1/24000 s per call | audio interrupt, every 64 frames | `SeqClock_Tick` `0x80004F70` → `hook_seq_clock`; wakes SMPL_TASK every 2.67 ms (bit `0x20`) |
+| Catch notes | SMPL_TASK | `0x800BD5A0` → `hook_note_capture` |
+| Loop and playback | SMPL_TASK, after Roland's handler | vtable word `0x8022D264` → `hook_smpl_event`; plays through `0x80067A68` like a pattern: type 0 pad, `0x14` chromatic |
+| Recognition | panel task, so that it can't hold up the audio | `hook_panel_event` |
+| DEL, COPY, REC on the chromatic page | panel task | `hook_chrom_on_key`, with a pop-up |
+
+- Play a riff twice, play over it; DEL clears, COPY is x2, REC off/on. Pads and chromatic notes can be mixed.
+- CTRL 1 RIFF (ONCE, TWICE), CTRL 2 METER (AUTO, 4/4, 3/4; only for ONCE), CTRL 3
+  QUANT (0-100 %, changes the running loop too, because the raw timing is kept). They work at once, like
+  `sample-knobs`, with the same protection against pot jitter. The settings stay until power-off.
+- RIFF and METER are there only on an empty track, after the user's feedback. With a loop, those
+  knobs do nothing and their names are gone, so they are free for something else. One exception: right
+  after ONCE, METER stays until something is played over the loop, since it can still correct the guess.
+- REC also works on an empty track (the user: "the purpose is practice"): off, nothing is heard and no
+  loop can start, and a ONCE countdown is cancelled; the screen says REC OFF. On again, it listens from there.
+  DEL always turns it on.
+- **Effect buttons** and **PITCH/SPEED**, see below.
+- REC SETTING switches SINGLE / CHORD (pop-up). SINGLE replaces only chromatic notes of the same
+  sample; ordinary pads always join.
+- **Screen**, after the user's feedback: no bank and no button hints. On top the three settings in the
+  order of the knobs, below them the parts as large letters, the one that plays underlined, a line for the
+  position, small the BPM, and REC OFF only when it's off. While listening it shows PLAY IT ONCE / TWICE and
+  a tick for every hit it heard in the last 8 s; in ONCE then the beats until the loop starts (IN 3).
+  `tools/spfont.py` reads Roland's fonts from the firmware, for true previews on the PC.
+- EXIT stops and forgets the loop, without a question for now. So does reaching the main screen.
+- Up to 16 passes and 448 notes. A note keeps its velocity.
+- Not yet: undo, the second page of knobs, saving, tracks, the sequencer's tempo.
+- Tests: `app1/proto/vamp/test_c.py` compares the C code with the Python code (934 of 935 riffs and beats
+  give the same loop, one has an extra note) and runs `test_engine.py` on it, ONCE included.
+
+**Effects.** Roland's effect display isn't a page but an item (`XITEM_EFXEDIT`) that `EfxEdit_OpenOn`
+(`0x800BD800`) puts on the page that is open. `EfxButton` (`0x80134218`) takes the buttons only on a fixed list
+of pages: chromatic (`0x18`) is on it, our 93 isn't, so they did nothing on Vamp's page. `vamp.c` sets the
+current page to `0x18` for the length of that call. `page.c` draws nothing while the display is open, and the
+knobs go to `Knob_ToEffect`. A lit button whose display is closed only opens it, the user's rule; Roland
+would turn the effect off. On the chromatic page Roland's own behaviour is unchanged.
+
+**PITCH/SPEED** (key `0x18`) is passed to `TopScreen_HandleKey`, which opens Roland's panel, page 4. Its level
+`0x16` is above ours, so its EXIT (`UI_RequestBack`) comes back to Vamp, and the loop plays on meanwhile.
+
+**Freeze, 2026-12-17.** The user played in TWICE, turned RIFF to ONCE, and the SP froze and shut down. Everything
+heard so far, up to 128 notes over minutes, then counted as one riff, and the search for its beat ran in one go in
+the panel task, which also serves the buttons and the screen. Its time grows with notes x length: 270 ms on the PC
+for 128 notes over 6 minutes, so seconds on the SP. This is the likely cause: the freeze was reproduced only as
+that blocking on the PC, and why the SP also shut down isn't explained (the boot code turns the watchdog off).
+Now turning RIFF starts listening afresh, the search runs in slices of at most 0.11 ms on the PC (a few ms on the
+SP at most), and riffs over 32 s are ignored in ONCE. **Rule: nothing in the panel task may take longer the more was played.**
+
+**Clocks.** Measured on the device over the start screen (one run, 2026-12-17): 1971 ms by `g_sys_time_ms`,
+1970 ms by the audio clock the loop uses, 62 page ticks where 65 would be perfect. So both clocks are right,
+and the page falls behind only a little. Why the start screen looks uneven is open: the spacing of the ticks
+and the way from the bitmap to the LCD (display task) aren't measured. Nothing of the loop depends on it.
+
+**Open case: a new, empty track while something already sets the BPM** (another track, a playing pattern).
+It is like the start again, but with the tempo known, so finding the loop should be easier and ONCE and
+METER may work differently. To be designed on its own (user, 2026-12-17). What else belongs in the process
+later in a song is open too.
+
+Gaps, with proposals:
+- **SINGLE with drums:** a hi-hat must not replace the kick. SINGLE replaces only notes of the same
+  sample played chromatically; other pads always join.
+- **Muting tracks** has no button since SHIFT + BANK selects.
+- **DEL with several tracks:** clears the selected one; SHIFT + DEL all of them and the tempo. Undo
+  brings a cleared loop back, so DEL needs no question and can be pressed often.
+- **Saving:** the prompt waits for a slot (pad), the loop plays on.
+- **Letters:** tracks and parts of the chain would both be A, B, C. Parts could be lower case.
+
+## Next (from the user, after the first evening of jamming, 2026-12-17)
+
+"Already jamming with it, tons of fun and so easy to get a beat started: just mash a few percussion sounds, x2 it to
+4 beats, put a bassline on, off you go." Not built yet, in no fixed order:
+
+- **Undo** (SHIFT + PATTERN SELECT). Every kind of edit must be undoable: x2, notes played in, notes that replaced
+  others (SINGLE), DEL. Complicated: probably a journal of edits, or snapshots of the loop, within the 16 KB.
+- **Tracks** (SHIFT + BANK). Complicated too. Includes the open case of a new empty track while something already
+  sets the BPM (see "The looper on the SP").
+- **The screen saver fights with Vamp.** The page changes on its own while nobody touches the SP, so it must call
+  `cpage_user_activity()` as the tuner does ([custom-pages.md](custom-pages.md), "Screen saver"); perhaps only
+  while a loop plays.
+- **The sample mode row must work in Vamp**: BPM SYNC, GATE, LOOP, REVERSE, ROLL (GATE is locked today). Probably
+  the same as the effect buttons: pass the keys on to Roland's handler, check which pages it accepts.
+- **Sequence edit mode**: the VALUE wheel selects a part of the chain (an inverted box around its letter); pressing
+  it opens a small menu, chosen with the wheel and a second press: MOVE, DELETE, DUPLICATE, REVERSE. The part that
+  plays then needs another mark than the underline, e.g. a small dot above its letter.
+- **Swing** on SHIFT + a CTRL knob (the second page of knobs).
+- Decided against: unlocking PITCH on the pitch/speed panel in chromatic mode. Roland locks that knob there (stock
+  behaviour, checked on the device), and with `chrom-voices` PITCH is added to every chromatic note, so the knob
+  would transpose live. Left as Roland has it.
+
+## UX questions
+
+Proposals are starting points, not decisions.
+
+| # | Question | Proposal | Decided |
+|---|---|---|---|
+| 1 | Does the loop start by itself? | See "Take over" below. | **Yes** (2026-12-17): as soon as a repeating pattern is detected, it plays. |
+| 2 | Riff played only once, then REC pressed: loop from the first note to the press, like a normal looper? | Optional extra. It needs a well-timed press, which take over is meant to avoid. | |
+| 3 | Where is beat 1? | The first note played. Correct it afterwards if there was a pickup. | |
+| 4 | The BPM is half or double | VALUE wheel switches between the plausible readings. | |
+| 5 | Quantize | Applied on playback with a strength, raw timing kept. Default to be found by ear. | |
+| 6 | How does track 2 start recording? | Open: press an empty BANK button, or REC for the next free track. | |
+| 7 | Discard or redo a take | Open: DEL, or SHIFT + BANK. | |
+| 8 | 5 or 10 tracks (A–E, or also F–J)? | 5. | |
+| 9 | Does the loop keep playing after leaving the page? | Open. | |
+
+### Take over
+
+The loop starts by itself once a repetition is detected. Nothing has to be pressed in time.
+
+The known limit: after A A, nobody can tell whether the player means "A" or the first half of
+"A A A B". Take over then loops A. For a part B, press ×2 and play it in the second half.
+
+Proposal for the moment of take over, when the player is usually still playing the riff: for
+notes that are in both, whichever comes first sounds and the other is dropped. So nothing
+doubles, and the player can simply stop and the riff goes on.
+
+Proposal for REC as a second, optional way: it means "loop what you have found", and **its timing
+doesn't matter**. Length and beat come from the notes, not from the press. The loop joins at the
+position the riff has reached by then. With take over switched off, this allows playing A A A B
+twice and then pressing REC at any moment.
+
+### Two kinds of polyphony
+
+Working names, to be decided:
+
+| | Meaning | Values | Scope |
+|---|---|---|---|
+| **NOTES** ("attack polyphony") | how many notes may start at the same time | SINGLE or CHORD, nothing between | per track |
+| **VOICES** ("tail polyphony") | how many notes of an instrument may sound at the same time | a count | per instrument, over all tracks |
+
+VOICES largely exists: the MONO / LEGATO / POLY limit of the [chromatic voices](chromatic-mode.md)
+already counts per sample, over live, pattern and MIDI notes. NOTES is new and belongs to
+the recording. SINGLE also tells the variation feature that a new note *replaces* the old one
+at that beat, where CHORD would add it.
+
+## Recognition
+
+Input: a list of notes (time, pitch, velocity, length). With a few dozen notes, comparing
+every pair is cheap, so there's no need for autocorrelation of an audio-like signal.
+
+1. **Candidate lengths:** the time differences between notes of the same pitch. A true loop
+   length shows up many times.
+2. **Score** each candidate length L: shift the notes by L and count how many land on a note of
+   the same pitch within a tolerance. Missing and extra notes cost points. This is an
+   autocorrelation on events.
+3. **Choose** the shortest L that explains the notes nearly as well as any longer one. Multiples
+   of L always score well too.
+4. **Refine** L by a least-squares fit over all matched notes, which averages out timing errors.
+5. **Beats in L:** try 2, 3, 4, 6, 8, 12, 16, … beats, within the sequencer's 40–200 BPM. Prefer
+   those where the notes fall on a 1/16 or triplet grid, and tempos around 80–160 BPM.
+6. **Pick the notes** for the loop: the last full pass first; averaging passes is an experiment.
+
+### Prototype (2026-12-17)
+
+`app1/proto/vamp/`: `record.py` (recordings into `riffs/`), `detect.py` (the recognizer, hears
+notes one at a time), `riffs.py` (variations of the recordings and synthetic riffs),
+`evaluate.py` (scores), `evaluate_grow.py`, `engine.py` and `live.py` (the looper), `tune_beats.py` (weights of the beat count; slow).
+
+What testing changed against the outline above:
+- **Clean or imperfect repeat.** After a clean repeat, take over at once. After an imperfect one
+  wait for 2.5 passes, because A A' (same phrase, other ending) looks just like a mistake. If the
+  last pass is more like the one before the previous one, it is an ending: the loop is longer.
+- **One repeated note** is no loop until it was played 16 times. A bassline that ends and begins on
+  the same root otherwise triggers in the middle.
+- **The expected time follows the player**, so passes may differ in length by several percent.
+
+Scores on 1000 generated riffs, with weights tuned on other seeds (`--seed 7 -n 200`):
+
+| | right length | real shorter repeat | wrong | nothing found | tempo right, if length right |
+|---|---|---|---|---|---|
+| variations of the recordings | 67% | 27% | 2% | 4% | 97% |
+| synthetic | 81% | 2% | 10% | 6% | 78% |
+| noodling without a loop | | | 0% | 100% | |
+
+Take over comes after about 1.9 passes. Nearly all wrong loops are half of an A A' phrase. The
+variations come from four recordings by one player that also guided the design, so 97% is
+optimistic. Beat 1 is found in 80-90%; it fails when the riff starts after noodling.
+
+**A minimum loop length doesn't solve A A B.** From 0.9 s to 3 s, right answers drop from 80% to 55%
+(short riffs get lost), and the recorded A A A A B B B B still loops a part.
+
+**So take over early and make the loop longer afterwards.** The player does that with ×2, below.
+Doing it automatically also worked (`Recognizer.grow` and the shelved "evolve") but isn't used.
+
+### The loop: three rules
+
+Decided by the user (2026-12-17), after a version that worked out the loop's length by itself had
+become impossible to predict. Built in `engine.py`, checked by `test_engine.py`, playable with
+`live.py` (the PC loops through the SP over USB MIDI).
+
+1. **Play a riff twice and it loops.** This is the only thing that is guessed.
+2. **What you play over the loop goes into it** and comes back on the next round.
+3. **Only ×2 makes the loop longer.** A becomes A A; play something in the second half: A B. ×2
+   again: A B A B; change the last pass: A B A C. At most 16 passes. The pass that is playing when
+   ×2 is pressed stays in the first half, so the press needs no exact timing.
+
+No further detectors: if something is hard to do with these rules, add a control, not a guess.
+
+Details:
+- NOTES = SINGLE: a note played together with a loop note replaces it. CHORD: it joins. Key `c`.
+- Playing the loop's own notes changes nothing. While the player plays along, a note of the same
+  pitch may be up to 0.8 of the usual note spacing (at most 0.2 s) off; the engine follows how
+  early or late they are. A single note on its own has to be closer, else it is a new note.
+- While the player plays along, the loop waits 60 ms for them, so that nothing sounds twice. When
+  they stop, one note is therefore late, once. To be smoothed out later.
+- Quantize grid and strength become settings in the UI. No undo for now, so a wrong note stays
+  until it is played over (SINGLE) or the loop is cleared.
+- **Recording off** (key `r`): the loop stays as it is and the player solos over it. ×2 still works.
+  Clearing the loop switches recording on again.
+- Open: which button is ×2 on the SP, and whether a ÷2 is needed.
+
+### Beats on ordinary pads
+
+The user (2026-12-17, first device test): tapping a beat on plain pads as the first recording starts no loop.
+**Solved with the next version** ("the beats work now"), though the cause was never proven. Plain pads do reach the capture according to the code (event type 4, passed on as
+10), and simulated beats loop in our code. But beats took long: one pad alone needed 16 hits (3.8 bars), and
+kick and snare on 1 and 2 took 2.5 to 3.6 passes.
+
+- Now one pad alone loops after 8 steady hits, or 5 with a rhythm (`same_hits`, `same_rhythm`): 1.8 to 2
+  passes. Chromatic notes still need 16, and kick and snare alone take as long as before.
+- The ticks on the listening screen show that hits are heard.
+- `test_beats.py` plays ten beats tight, loose and with mistakes. Weak spot: beats whose halves are nearly
+  the same loop at half the length, losing the difference ("rock with hats", right in 56 % when loose and
+  22 % with mistakes). Stricter settings helped one beat and hurt others, so they stay.
+
+### ONCE: the riff played a single time
+
+The user's idea (2026-12-17), a mode next to playing it twice: **[riff, with its end pause] [one bar
+of silence] [A] [A] [A]**. Key `o` in `live.py`, logic in `once.py` and `engine.py`.
+
+- Nothing repeats, so the length can't be measured. It is guessed: the spacing of the notes gives the
+  beat, and the loop ends on a bar line after the last note.
+- The silent bar shows that the player has stopped. A note during it means that the riff goes on, so
+  rests inside the riff are fine.
+- **Hint: AUTO, 4/4 or 3/4** (key `m`). It also corrects a loop that has already started, until
+  something is played over it or ×2 is pressed.
+- Afterwards the loop behaves as above.
+- Known limit: an end pause of a whole bar or more can't be heard, and neither can a pickup.
+- `tune_once.py` scores it on single passes of the recorded, varied and synthetic riffs.
+
+### Shelved: evolve
+
+The earlier version, in `evolve.py` with `test_evolve.py`: the loop grows and changes by itself from
+what is played over it (A A, then B four times, gives A A A A B B B B; a solo turns into a 16-pass
+loop). Soloing over it was fun because it was unpredictable, but it was confusing as the normal way to
+work. The user wants to come back to it later and make it **really wacky** on purpose.
+
+Expected problems:
+- **BPM is ambiguous by nature.** The same loop can be 4 beats at 80 or 8 at 160, hence question 4.
+- **3/4 or 4/4** matters less than it seems: the loop only needs a number of beats. It mostly
+  matters for a metronome and for saving.
+- **One repeated note** gives many equally good lengths.
+- **Later tracks** are easier: tempo is known, so L only has to snap to whole beats.
+
+## Different lengths and saving
+
+Each track plays at `position mod its length`. Together they repeat after the least common
+multiple: 3 and 4 beats after 12 beats (3 bars of 4/4). Roland's patterns hold up to 64 bars, so
+save the full cycle if it fits. Otherwise ask for a length and cut there (4, 5, 6 and 7 beats
+need 420 beats, 105 bars of 4/4).
+
+## What the firmware offers (v5.52)
+
+Read from the decompiler on 2026-12-17; **none of it tested on a device.**
+
+| Need | Found |
+|---|---|
+| **Which task** | SMPL_TASK (priority 6) plays both pads (its event 0) and pattern notes (event 9), so a loop can run there without locks. |
+| **Catch notes** | `0x800BD5A0`, called by `PadEvent_Handle` for every press and release: pad, type (`0x0C` chromatic), velocity and the final note byte. Events carry the pad, so changing instruments needs no new format. |
+| **Play notes** | `0x80067A68 (type, pad, velocity, note byte)`; type `0x14` is a pattern note, velocity 0 a release. Called in SMPL_TASK. |
+| **Clock** | `SeqClock_Tick` (`0x80004F70`) adds `0x20` to `0x8059226C` on each call, apparently every 64 audio frames (1.33 ms), also with the sequencer stopped. Position in ticks: `0x80592258`. |
+| **Resolution** | 480 ticks per beat, inferred from the shuffle tables (`0x8000DD78`) and the tempo arithmetic. |
+| **Tempo** | `0x80011B48 (BPM × 100)`, accepts 4000–20000; current value `0x80592250`. |
+| **Sequencer state** | byte `0x80592244`, read by `0x800C1A50`; 2 and 3 seem to mean running. |
+| **BANK LEDs** | `0x8002A7C8` computes {mode, brightness} for the five and sends them with `0x800D4910 (key, mode, level)`. Mode 1 is used for banks A–E, 2 for F–J (probably blinking). `0x1F` is dim, `0xFF` full. |
+| **REC** | `ChromPage_OnKey` (`0x801120D8`), key `0x1B`. Already used while a pattern is being recorded and while Roland's looper is on. With neither, it appears to do nothing on the plain chromatic page. BANK keys do nothing there. |
+| **Save** | Project files `PTN/PTN%05d.BIN`. Format and the call that writes one are unknown. |
+| **Time signature** | Roland's setting covers 1/4 to 7/4 (changelog). |
+
+### Constraints
+
+- MONO, LEGATO and the POLY limit count per sample, which is the wanted behaviour (VOICES
+  above). It means that playing live over a loop of the *same* MONO sample cuts the loop's note
+  off. For independent voices, raise the limit or copy the sample to a second pad.
+- A release is matched by sample and pitch, so live and looped notes of the same pitch can stop
+  each other.
+- There are 32 voices in total, and VARI Plus voices are expensive. Measure with the
+  [CPU meter](cpu-meter.md) once several tracks run.
+- The page must still play the pads: forward them to Roland's shared pad routine
+  ([custom-pages.md](custom-pages.md)), and open Roland's own chromatic page.
+- BANK A + BANK B opens the tuner on the top screen. It must not do so here.
+
+## Plan
+
+Each step ends with feedback from the user before the next one starts.
+
+1. **Recognition on the PC.** Python prototype in `app1/proto/vamp/`. Test on generated riffs with
+   timing errors and wrong notes, and on real playing: the SP sends chromatic notes over USB MIDI
+   (channel 16), so riffs can be recorded without changing the firmware (`record.py`).
+   *Done when* length and BPM are right on the user's own riffs often enough to be fun; the
+   target is set after the first recordings.
+2. **Try the UX with the PC in the loop.** The script listens to the SP and plays the loop back
+   into it over USB MIDI (channel 16, notes 36–60). Settles questions 1–5 by playing, before any
+   firmware work.
+3. **Firmware probes**, each small and tested on the device: catch notes with timestamps, play a
+   note from our code, read the clock, set a BANK LED, take over REC.
+4. **One track on the device.** REC, play, recognize, loop, show BPM and length, clear, exit.
+   The recognition is C that also compiles on the PC and must pass the tests from step 1.
+5. **Follow a playing pattern:** take its BPM and beat.
+6. **Several tracks:** BANK buttons, mute, LEDs, changing instruments. Measure CPU load.
+7. **Save to pattern.** Needs the file format or Roland's own write path, the largest unknown.
+8. **Different lengths** beyond simple multiples, and their saving.
+9. **Polyphony** per track. (Variations are part of the loop since ×2.)
+
+Step 7 can move ahead of 6 if saving one track matters more than layering.
+
+## Open research
+
+- Does USB MIDI out of chromatic notes need a setting (SysParam `0x1C5`), and how much does USB
+  add to the timing error?
+- Is `0x8059226C` really steady in every sequencer state, and with external MIDI clock?
+- What writes a pattern file, and what does an event look like in it?

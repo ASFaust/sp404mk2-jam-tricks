@@ -352,7 +352,7 @@ def cpu_meter(sym):
 def panel_hook(sym):
     return [
         (0x8021D018, word(0x80072CF1), word(sym["hook_panel_event"] | 1),
-         "panel task vtable slot 0x20 (event handler) -> hook_panel_event (meters on its tick)"),
+         "panel task vtable slot 0x20 (event handler) -> hook_panel_event (work on its tick)"),
     ]
 
 
@@ -396,11 +396,37 @@ def custom_pages(sym):
     ]
 
 
+def bank_pair(sym, flag, what):
+    """Two bank buttons together on the top screen (app1/payload/combo.c); each page has its flag."""
+    return [
+        (0x8022CE74, word(0x801839B9), word(sym["hook_top_key_down"] | 1),
+         "top screen vtable slot 0x18 (key down) -> hook_top_key_down (bank button pairs)"),
+        (sym[flag], b"\0", b"\1", f"payload flag {flag}: {what}"),
+    ]
+
+
+def vamp(sym):
+    """BANK B + BANK C on the top screen opens Vamp's page (app1/payload/vamp.c)."""
+    return custom_pages(sym) + bank_pair(sym, "combo_vamp", "BANK B + C opens Vamp") + [
+        (0x801F8F74 + 16 * CPAGE_HOST_ID + 4, b"\x19", b"\x0a",
+         f"page record {CPAGE_HOST_ID}: back-stack level 0x19 -> 0x0A (as DJ mode), so that EXIT on the "
+         "chromatic page (0x14) comes back to it"),
+        (0x802214CC, word(0x801120D9), word(sym["hook_chrom_on_key"] | 1),
+         "chromatic page vtable slot 0xD8 (ChromPage_OnKey) -> hook_chrom_on_key"),
+        (0x80004F70, bytes.fromhex("f0b581b042f24424"),
+         bytes.fromhex("dff800f0") + word(sym["hook_seq_clock"] | 1),
+         "SeqClock_Tick: 'push; sub sp; movw r4' -> 'ldr.w pc, [pc]' + address of hook_seq_clock"),
+        (0x800BD5A0, bytes.fromhex("2de9f04182b04578"),
+         bytes.fromhex("dff800f0") + word(sym["hook_note_capture"] | 1),
+         "note capture: 'push.w; sub sp; ldrb r5' -> 'ldr.w pc, [pc]' + address of hook_note_capture"),
+        (0x8022D264, word(0x80194739), word(sym["hook_smpl_event"] | 1),
+         "SMPL_TASK vtable slot 0x20 (event handler) -> hook_smpl_event (the looper runs after it)"),
+    ] + panel_hook(sym)
+
+
 def tuner(sym):
     """BANK A + BANK B on the top screen opens the tuner page (app1/payload/tuner.c)."""
-    return custom_pages(sym) + [
-        (0x8022CE74, word(0x801839B9), word(sym["hook_top_key_down"] | 1),
-         "top screen vtable slot 0x18 (key down) -> hook_top_key_down (BANK A + B)"),
+    return custom_pages(sym) + bank_pair(sym, "combo_tuner", "BANK A + B opens the tuner") + [
         (0x0001CA80, bytes.fromhex("f0b581b0044640f6d010c8f2e020"),
          bytes.fromhex("dff800f0") + word(sym["hook_audio_rx"] | 1) + bytes.fromhex("00bf00bf00bf"),
          "Audio_RxHandler (ITCM): 'push; sub sp; mov r4, r0; movw/movt r0, g_param_store' -> "
@@ -485,6 +511,8 @@ PATCHES = [
           lambda sym: tuner(sym) + [(sym["tuner_probes"], b"\0", b"\1",
                                      "payload flag tuner_probes: VALUE press cycles the probe views")],
           experimental=True, group="tuner", payload=True, diagnostic=True),
+    Patch("vamp", "Vamp: BANK B + BANK C, play a riff twice and it loops; DEL clears, COPY doubles, REC off/on",
+          "docs/app1/topics/vamp.md", vamp, experimental=True, payload=True, diagnostic=True),
     Patch("sample-info", "Sample info: the main screen shows the pad's name, BPM, pitch and speed "
           "instead of the big BPM",
           "docs/app1/topics/sample-info.md", sample_info, experimental=True, group="sample-info",

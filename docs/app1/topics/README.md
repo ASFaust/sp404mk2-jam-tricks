@@ -13,4 +13,5 @@
 - [Time stretch](time-stretch.md)
 - [Tuner](tuner.md)
 - [Ui pages](ui-pages.md)
+- [Vamp (note looper)](vamp.md)
 - [Web patcher](web-patcher.md)

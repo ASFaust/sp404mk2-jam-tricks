@@ -23,6 +23,7 @@
 /* Firmware functions (imports.h) */
 #define op_new ((void *(*)(uint32_t))IMP(operator_new))
 #define XPage_ctor ((void *(*)(void *))IMP(XPage_ctor))
+#define Page_HasEfxEdit ((int (*)(void *))IMP(Page_HasEfxEdit))
 #define UI_RequestPage ((void (*)(int))IMP(UI_RequestPage))
 #define UI_RequestBack ((int (*)(void))IMP(UI_RequestBack))
 #define UI_RequestRebuild ((void (*)(void))IMP(UI_RequestRebuild))
@@ -40,7 +41,7 @@
 #define Ctx_DrawTextRight ((void (*)(cpage_ctx *, int, int, const char *))IMP(Ctx_DrawTextRight))
 
 #define PAGE_REQUEST_SEEN (*(volatile uint16_t *)IMP(g_page_request_seen))  /* request UI_SwitchPage acts on */
-#define REQUEST_REBUILD 0xFFFD
+#define REQUEST_BACK 0xFFFE
 
 #define XPAGE_VTABLE IMP(vt_XPage)      /* slot 0; header (offset, RTTI) 8 bytes before */
 #define XPAGE_VTABLE_SIZE 0x158u
@@ -66,6 +67,10 @@ static void draw_now(void *obj)
     cpage_ctx *ctx = PAGE_CTX(obj);
     if (!ctx)
         return;
+    if (Page_HasEfxEdit(obj)) {         /* the effect display has the screen; ours comes after it */
+        DIRTY = 2;
+        return;
+    }
     if (DIRTY)
         DIRTY--;
     gfx_clear(ctx);
@@ -125,6 +130,31 @@ static int m_encoder(void *self, int index, int delta)     /* 0xE0 */
     return p && p->encoder ? p->encoder(index, delta) : 0;
 }
 
+static void m_pad_down(void *self, int pad, int velocity)  /* 0xFC; XPage's does nothing */
+{
+    const struct cpage *p = active();
+    if (p && p->pad)
+        p->pad(self, 1, pad, velocity);
+}
+
+static void m_pad_up(void *self, int pad, int velocity)    /* 0x100; XPage's releases a held pad */
+{
+    const struct cpage *p = active();
+    if (p && p->pad)
+        p->pad(self, 0, pad, velocity);
+    else
+        ((void (*)(void *, int, int))((const uint32_t *)XPAGE_VTABLE)[0x100 / 4])(self, pad, velocity);
+}
+
+static int m_knob(void *self, int knob, int value)         /* 0xE4 */
+{
+    (void)self;
+    const struct cpage *p = active();
+    if (p && p->knob)
+        p->knob(knob, value);
+    return p && p->knob;
+}
+
 static void m_open(void *self)          /* 0x114: from XPage's open, after its own setup */
 {
     (void)self;
@@ -170,6 +200,9 @@ static void *new_page(void)
     set_slot(0xD8, m_key_down);
     set_slot(0xDC, m_key_up);
     set_slot(0xE0, m_encoder);
+    set_slot(0xE4, m_knob);
+    set_slot(0xFC, m_pad_down);
+    set_slot(0x100, m_pad_up);
     set_slot(0x114, m_open);
     set_slot(0x11C, m_close);
     obj[0] = (uint32_t)VTABLE;
@@ -214,7 +247,9 @@ static int cpage_dispatch(int16_t *msg)
         int r = send(obj, msg);
         ((method_void)(*(uint32_t **)obj)[4 / 4])(obj);     /* deleting destructor */
         OBJ = 0;
-        if (PAGE_REQUEST_SEEN != REQUEST_REBUILD)          /* leaving, not rebuilding */
+        /* Closed only by going back. When another page opens on top of ours (chromatic from
+           Vamp), its EXIT builds this id again, and it must be the same page. */
+        if (PAGE_REQUEST_SEEN == REQUEST_BACK)
             ACTIVE = 0;
         return r;
     }
@@ -249,6 +284,11 @@ void cpage_redraw(void)
 const struct cpage *cpage_current(void)
 {
     return MAGIC_REG == MAGIC && OBJ ? active() : 0;
+}
+
+void *cpage_object(void)
+{
+    return MAGIC_REG == MAGIC ? (void *)OBJ : 0;
 }
 
 void cpage_user_activity(void)

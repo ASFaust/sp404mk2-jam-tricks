@@ -7,6 +7,7 @@
 | VARI Plus time stretch | Tested on device | [Time stretch](topics/time-stretch.md) |
 | Guitar tuner | Tested on device | [Tuner](topics/tuner.md) |
 | Browser patcher | Published for v5.52; pattern resolver for other releases, untested on the device | [Web patcher](topics/web-patcher.md) |
+| Vamp: pattern-recognizing note looper for chromatic mode (working title) | Planning; recognition prototype first | [Vamp](topics/vamp.md) |
 | Free-length / multitrack looper | Paused; UX design required before implementation | [Looper](topics/looper.md) |
 | Smooth sample loops | Parked; needs audio memory | [Sample loops](topics/sample-loop.md) |
 

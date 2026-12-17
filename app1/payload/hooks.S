@@ -148,6 +148,49 @@ hook_top_bpm:
 
         .ltorg
 
+/* Roland's SeqClock_Tick (0x80004F70), called by the audio interrupt every 64 frames; the vamp
+   patch replaced its first 8 bytes ('push {r4-r7, lr}; sub sp, #4; movw r4, #0x2244') with a jump
+   here. First our clock (vamp.c), then those, then on at 0x80004F78. The movw is the low half of
+   g_seq_state, whose movt follows there, so the whole address from the import table does. */
+        .global hook_seq_clock
+        .thumb_func
+hook_seq_clock:
+        push    {r3, lr}
+        bl      vamp_clock
+        pop     {r3, lr}
+        push    {r4, r5, r6, r7, lr}
+        sub     sp, #4
+        ldr     r4, =imp_g_seq_state
+        ldr     r4, [r4]
+        ldr     r12, =imp_SeqClock_Tick_cont
+        ldr.w   pc, [r12]
+
+/* Roland's note capture (0x800BD5A0, r0 = note event), called in SMPL_TASK for every pad press and
+   release; the vamp patch replaced its first 8 bytes ('push.w {r4-r8, lr}; sub sp, #8;
+   ldrb r5, [r0, #1]') with a jump here. */
+        .global hook_note_capture
+        .thumb_func
+hook_note_capture:
+        push    {r0-r3, r12, lr}            @ six words: stack stays 8-byte aligned
+        bl      vamp_capture
+        pop     {r0-r3, r12, lr}
+        push.w  {r4, r5, r6, r7, r8, lr}
+        sub     sp, #8
+        ldrb    r5, [r0, #1]
+        ldr     r12, =imp_NoteCapture_cont
+        ldr.w   pc, [r12]
+
+        .ltorg
+
+/* Vamp's two words that must be 0 at power-on. ram.h's blocks keep garbage then; the payload is
+   copied from flash at every boot, so these are fresh. */
+        .align  2
+        .global vamp_on, vamp_ready
+vamp_on:                                    @ 1 while Vamp is open
+        .word   0
+vamp_ready:                                 @ 1 once its state has been set up
+        .word   0
+
 /* The Jam Tricks version after Roland's wherever the firmware shows it, as in
    "Version: 5.52+jt1.0" (short to fit the screen). Roland's own string stays as it is: the first four
    characters also go out over MIDI and USB (SysEx reply, FUN_80115db8 and FUN_800f6f80).

@@ -1,5 +1,7 @@
 # Looper mode (goal #2)
 
+This is the **audio** looper. For looping chromatic notes, see [vamp.md](vamp.md).
+
 ## Summary
 
 **Paused (2026-10-26)** after finding Roland's own LOOPER (see Findings). The v0/v1/v2 plan

@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Runs the SP's C code (app1/payload/vamp_engine.c, vamp_find.c) on the PC: compares its recognizer
+with detect.py on generated riffs, then puts it through test_engine.py.
+
+    python3 app1/proto/vamp/test_c.py
+"""
+import ctypes
+import os
+import random
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import detect  # noqa: E402
+import engine  # noqa: E402
+import riffs  # noqa: E402
+import test_beats  # noqa: E402
+import test_engine  # noqa: E402
+
+PAYLOAD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "payload")
+HOST = r"""
+#include "vamp_state.h"
+struct vamp vamp_state;
+static void (*cb)(int, int, int, int);
+void vamp_send(int on, int pad, int note, int vel) { cb(on, pad, note, vel); }
+void host_init(void (*f)(int, int, int, int)) { cb = f; vamp_defaults(); vamp_reset(0); }
+void host_chords(int on) { V->chords = on; }
+int host_get(int what) {
+    switch (what) { case 0: return V->cells; case 1: return V->length; case 2: return V->t0;
+    case 3: return V->beats; case 4: return V->first; case 5: return V->n; case 6: return V->recording;
+    case 7: return V->found_ready; case 8: return V->found.length; case 9: return V->found.one;
+    case 10: return V->found.beats; case 11: return V->found.n; default: return V->letters[what - 100]; } }
+void host_set(int once, int meter, int quant) { V->want_once = once; V->want_meter = meter; V->want_quant = quant; }
+void host_rec(void) { V->rec_asked++; }
+void host_double(void) { V->double_asked++; }
+void host_unfound(void) { V->found_ready = 0; }
+int host_sum(void) { int s = 0; for (int i = 0; i < V->n; i++) s += (V->notes[i].pos + 7 * V->notes[i].note) * (1 + V->notes[i].cell); return s; }
+int host_size(void) { return sizeof(struct vamp); }
+"""
+tmp = tempfile.mkdtemp()
+with open(os.path.join(tmp, "host.c"), "w") as f:
+    f.write(HOST)
+subprocess.run(["gcc", "-O2", "-g", "-Wall", "-Wextra", "-shared", "-fPIC", "-DVAMP_HOST", "-I", PAYLOAD,
+                "-fsanitize=undefined", "-fno-sanitize-recover=all", "-static-libubsan",
+                os.path.join(tmp, "host.c"), os.path.join(PAYLOAD, "vamp_engine.c"),
+                os.path.join(PAYLOAD, "vamp_find.c"), "-o", os.path.join(tmp, "v.so")], check=True)
+lib = ctypes.CDLL(os.path.join(tmp, "v.so"))
+CB = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int)
+TK = 24000
+tk = lambda t: int(t * TK + 0.5)
+
+
+class CVamp:
+    """The C code with the interface of engine.Vamp that the tests use."""
+    def __init__(self, send, log=None, chords=False, once=False, meter=0, **kw):
+        self.cb = CB(lambda on, pad, note, vel: send(bool(on), note))
+        lib.host_init(self.cb)
+        self.log, self.sum = log, None
+        lib.host_chords(int(chords))
+        self.once, self.meter = once, meter
+        lib.host_set(int(once), meter, 50)
+
+    def note(self, t, on, pitch):
+        lib.vamp_note(tk(t), int(on), 5, pitch, 100)
+
+    def tick(self, now):
+        if round(now * 1000) % 10 == 0:         # the panel task's tick
+            lib.vamp_find_poll(tk(now))
+        lib.vamp_tick_engine(tk(now))
+        if lib.host_get(0):
+            new = lib.host_sum()
+            if self.log and self.sum not in (None, new):
+                self.log("changed")
+            self.sum = new
+
+    def double(self, now):
+        lib.host_double()
+
+    def set_meter(self, meter):
+        self.meter = meter
+        lib.host_set(int(self.once), meter, 50)
+
+    def set_recording(self, on):
+        if on != self.recording:
+            lib.host_rec()
+
+    cells = property(lambda s: range(lib.host_get(0)))
+    length = property(lambda s: lib.host_get(1) / TK)
+    beats = property(lambda s: lib.host_get(3))
+    t0 = property(lambda s: lib.host_get(2) / TK)
+    recording = property(lambda s: bool(lib.host_get(6)))
+    letters = property(lambda s: [chr(65 + lib.host_get(100 + i)) for i in range(lib.host_get(0))])
+
+    def names(self):
+        return " ".join(self.letters)
+
+
+def c_take_over(notes):
+    lib.host_init(CB(lambda *a: None))
+    for k, (t, q) in enumerate(notes):
+        pad, note = (int(q) - detect.PAD, 255) if q >= detect.PAD else (5, int(q))
+        lib.vamp_note(tk(t), 1, pad, note, 100)
+        if k + 1 < len(notes) and notes[k + 1][0] - t < 0.05:
+            continue
+        lib.vamp_find_poll(tk(t + 0.06))
+        if lib.host_get(7):
+            return lib.host_get(8) / TK, lib.host_get(10), lib.host_get(9) / TK, lib.host_get(11)
+    return None
+
+
+if __name__ == "__main__":
+    print("state:", lib.host_size(), "bytes")
+    same = other = 0
+    beats = [(f"{name} {bpm} {seed}", test_beats.perform(beat, bpm, random.Random(seed), .025, .03))
+             for name, beat in test_beats.BEATS.items() for bpm in (80, 110, 140) for seed in range(6)]
+    for name, notes in [(c.name, c.notes) for c in riffs.cases(11, 150)] + beats:
+        py, c = detect.take_over(notes), c_take_over(notes)
+        p = py and (py.length, py.beats, py.one, len(py.notes))
+        ok = (p is None and c is None) or (p and c and abs(p[0] - c[0]) < 0.002 and p[1] == c[1]
+                                           and abs(p[2] - c[2]) < 0.002 and p[3] == c[3])
+        same, other = same + bool(ok), other + (not ok)
+        if not ok and other <= 6:
+            print("  differs:", name, p, c)
+    print(f"recognizer: {same} riffs the same as detect.py, {other} different")
+    engine.Vamp = CVamp
+    sys.exit(test_engine.main() if hasattr(test_engine, "main") else 0)

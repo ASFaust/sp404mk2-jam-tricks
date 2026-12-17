@@ -1,0 +1,540 @@
+/* Vamp, the note looper (docs/app1/topics/vamp.md): how it is tied into the firmware, its page and
+ * its keys. Patch "vamp"; BANK B + BANK C opens it (combo.c). The loop itself is vamp_engine.c,
+ * finding it vamp_find.c; vamp_state.h says which task runs what.
+ * CTRL 1-3 are RIFF (ONCE, TWICE) and METER (the hint for ONCE), both only until there is a loop, and
+ * QUANT. The effect buttons put Roland's effect display on the page; until EXIT the knobs are its own.
+ * On the page the pads and the bank buttons work as on the top screen. SHIFT + pad 4 opens Roland's
+ * chromatic page, where the loop goes on and DEL, COPY and REC work too; its EXIT comes back here.
+ */
+#include <stdint.h>
+
+#include "imports.h"
+#include "page.h"
+#include "ram.h"
+#include "vamp_splash.h"
+#include "vamp_state.h"
+
+#define UI_RequestPage ((void (*)(int))IMP(UI_RequestPage))
+#define UI_GetCurrentPage ((int (*)(void))IMP(UI_GetCurrentPage))
+#define Key_IsHeld ((int (*)(int))IMP(Key_IsHeld))
+#define Page_HandlePad ((int (*)(void *, int, int, int))IMP(Page_HandlePad))
+#define TopScreen_HandleKey ((int (*)(void *, int, int))IMP(TopScreen_HandleKey))
+#define PickStore_Get ((int (*)(void *, int, int))IMP(PickStore_Get))
+#define PICK_STORE ((void *)IMP(g_pick_store))
+#define Page_HasEfxEdit ((int (*)(void *))IMP(Page_HasEfxEdit))
+#define EfxEdit_OpenOn ((void (*)(void *, int))IMP(EfxEdit_OpenOn))
+#define Knob_ToEffect ((int (*)(void *, int, int))IMP(Knob_ToEffect))
+#define Efx_Get ((int (*)(void *, int, int))IMP(Efx_Get))
+#define EFX ((void *)IMP(g_efx))
+#define EFX_LIT 0x276                   /* 0, or 1..6: the effect button that is on */
+#define EFX_MFX 0x27B                   /* the effect MFX stands for */
+#define MFX_SHOWN ((volatile int32_t *)IMP(g_efx_mfx_shown))
+#define CURRENT_PAGE (*(volatile uint16_t *)IMP(g_current_page))
+#define REDRAW_FLAGS (*(volatile uint16_t *)IMP(g_redraw_flags))
+#define Popup_Show ((void (*)(const char *, uint32_t))IMP(Popup_Show))      /* copies the text */
+#define SmplTask_OnEvent ((int (*)(void *, int))IMP(SmplTask_OnEvent))
+#define Task_SetBits ((int (*)(void *, uint32_t))IMP(Task_SetBits))
+#define SMPL_TASK ((void *)IMP(g_smpl_task))
+#define Note_Play ((void (*)(int, int, int, int))IMP(Note_Play))
+#define ChromMode_ForPad ((int (*)(int))IMP(ChromMode_ForPad))
+
+#define PAGE_TOP 1
+#define PAGE_CHROMATIC 0x18             /* SHIFT + pad 4 on the top screen */
+#define PAD_CHROMATIC 3
+#define SMPL_BIT_PARAMS 0x20            /* parameter messages: Roland does nothing if there are none */
+#define SMPL_EVENT_PARAMS 2             /* the event that bit becomes */
+#define POPUP_MS 1000
+
+extern volatile uint32_t vamp_on, vamp_ready;       /* hooks.S: 0 at power-on */
+
+/* Written by vamp_enter before anything reads them */
+#define SPLASH (*(volatile uint32_t *)(VAMP_RAM + 0x00))       /* the start screen runs */
+#define SPLASH_START (*(volatile int32_t *)(VAMP_RAM + 0x04))  /* our clock when it began */
+#define SHOWN (*(volatile uint32_t *)(VAMP_RAM + 0x08))        /* the page has been open */
+#define DRAWN (*(volatile uint32_t *)(VAMP_RAM + 0x0C))        /* what the page last showed */
+#define KNOB_POS ((volatile uint8_t *)(VAMP_RAM + 0x10))       /* CTRL 1..3: last position taken */
+#define KNOB_MS ((volatile uint32_t *)(VAMP_RAM + 0x14))       /* and when */
+#define EFFECT_OPENED (*(volatile uint32_t *)(VAMP_RAM + 0x20))        /* its button is still down */
+#define SYS_MS (*(volatile uint32_t *)IMP(g_sys_time_ms))
+
+/* ---- audio interrupt ---- */
+
+/* hooks.S hook_seq_clock, every 64 audio frames (1.33 ms) */
+void vamp_clock(void)
+{
+    if (!vamp_on)
+        return;
+    int32_t now = V->clock + 32;
+    V->clock = now;
+    if (now & 32)                       /* every 2.67 ms */
+        Task_SetBits(SMPL_TASK, SMPL_BIT_PARAMS);
+}
+
+/* ---- SMPL_TASK ---- */
+
+#define TYPE_PAD 0                      /* note types of patterns */
+#define TYPE_CHROMATIC 0x14
+#define CAPTURED_PAD 10                 /* and those the note capture sees */
+#define CAPTURED_CHROMATIC 0x0C
+#define CAPTURED_MIDI 0x16
+
+void vamp_send(int on, int pad, int note, int vel)
+{
+    if (note == PLAIN) {
+        Note_Play(TYPE_PAD, pad, on ? vel : 0, 0xFF);
+        return;
+    }
+    if (ChromMode_ForPad(pad) < 2)      /* MONO or LEGATO, as the pattern recorder marks it */
+        note |= 0x80;
+    Note_Play(TYPE_CHROMATIC, pad, on ? vel : 0, note);
+}
+
+/* hooks.S hook_note_capture: {number, type, bank group, velocity or 0xFF, 0xFF if pressed, note} */
+void vamp_capture(const uint8_t *e)
+{
+    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
+        return;
+    int type = e[1], pad = e[0] - 0x2F + 80 * e[2], note = PLAIN;
+    if (type == CAPTURED_CHROMATIC || type == CAPTURED_MIDI)
+        note = e[5] & 0x7F;
+    else if (type != CAPTURED_PAD)
+        return;
+    if (e[0] < 0x2F || e[0] >= 0x7F || e[2] > 1)    /* SUB PAD and others */
+        return;
+    int on = e[3] != 0xFF && e[3] != 0;
+    vamp_note(V->clock, on, pad, note, on ? e[3] : 0);
+}
+
+/* Vtable slot 0x20 of SMPL_TASK: Roland's handler (pads, pattern notes, ...), then the loop. */
+int hook_smpl_event(void *task, int event)
+{
+    int r = SmplTask_OnEvent(task, event);
+    if (!vamp_on)
+        return r;
+    if (V->cmd_start) {
+        if (!vamp_ready)
+            vamp_defaults();            /* the settings stay until power-off */
+        vamp_reset(vamp_ready != 0);
+        vamp_ready = 1;
+    }
+    if (V->cmd_stop) {
+        vamp_reset(1);
+        vamp_on = 0;
+        return r;
+    }
+    if (event == SMPL_EVENT_PARAMS)     /* vamp_clock's */
+        vamp_tick_engine(V->clock);
+    return r;
+}
+
+/* ---- panel task ---- */
+
+/* BANK B + BANK C (combo.c). Not .open: that also runs on the way back from another page. */
+void vamp_enter(void)
+{
+    if (!vamp_on)
+        V->clock = 0;
+    V->cmd_stop = 0;
+    V->cmd_start = 1;
+    vamp_on = 1;
+    SHOWN = 0;
+    EFFECT_OPENED = 0;
+    DRAWN = 0;
+    SPLASH = 1;
+    SPLASH_START = V->clock;
+    for (int k = 0; k < 3; k++) {
+        KNOB_POS[k] = 0xFF;             /* unknown: the first turn counts */
+        KNOB_MS[k] = 0;
+    }
+}
+
+/* From hook_panel_event (meter.c), every 10 ms, on every page */
+void vamp_panel_tick(void)
+{
+    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
+        return;
+    int page = UI_GetCurrentPage();
+    if (page != PAGE_TOP)
+        SHOWN = 1;
+    else if (SHOWN) {                   /* left, by whatever way */
+        V->cmd_stop = 1;
+        return;
+    }
+    vamp_find_poll(V->clock);
+}
+
+/* DEL, COPY and REC, the same on our page and on the chromatic page */
+static const char *command(int key)
+{
+    switch (key) {
+    case KEY_DEL:
+        V->cmd_clear = 1;
+        return "VAMP: CLEARED";
+    case KEY_COPY:
+        if (!V->cells)
+            return "VAMP: NO LOOP YET";
+        V->double_asked++;
+        return 2 * V->cells > MAX_CELLS || 2 * V->n > MAX_NOTES ? "VAMP: LOOP IS FULL" : "VAMP: LOOP x2";
+    case KEY_REC:                       /* without a loop too: off = practice, nothing starts one */
+        V->rec_asked++;
+        return V->recording ? "VAMP: REC OFF" : "VAMP: REC ON";
+    }
+    return 0;
+}
+
+/* From hook_chrom_on_key (chrom.c); 1 = the key was for us */
+int vamp_chrom_key(int key)
+{
+    if (!vamp_on || !vamp_ready || Key_IsHeld(KEY_SHIFT))
+        return 0;
+    const char *text = command(key);
+    if (text)
+        Popup_Show(text, POPUP_MS);
+    return text != 0;
+}
+
+/* The start screen, in ms since it began: the jaw slams down, the screen shakes, the letters
+   appear, two drops fall from the fang, and the bite drops away from the page behind it. */
+enum { T_SLAM = 240, T_LETTERS = 440, T_LETTER = 80, T_DROP_1 = 860, T_DROP_2 = 1300, T_LEAVE = 1750,
+       T_END = 1960 };
+
+static void runs(cpage_ctx *ctx, const uint8_t (*r)[3], int n, int dy, int rows, int x_end)
+{
+    int top = r[0][0];
+    for (int i = 0; i < n; i++) {
+        int y = r[i][0] + dy;
+        if (y >= 0 && y < GFX_H && r[i][0] < top + rows && r[i][1] < x_end)
+            gfx_fill(ctx, r[i][1], y, r[i][2], y);
+    }
+}
+#define RUNS(ctx, part, dy, rows, x_end) runs(ctx, part, (int)(sizeof part / 3), dy, rows, x_end)
+
+static void splash_drop_draw(cpage_ctx *ctx, int t, int dy)
+{
+    if (t < 0)
+        return;
+    if (t < 240)                        /* it grows */
+        RUNS(ctx, splash_drop, dy, 1 + t / 40, GFX_W);
+    else                                /* and falls */
+        RUNS(ctx, splash_drop, dy + (t - 240) * (t - 240) / 1600 + 1, GFX_H, GFX_W);
+}
+
+static void splash_draw(cpage_ctx *ctx, int t)
+{
+    static const int8_t shake[5] = {4, -3, 2, -1, 0};
+    int dy = 0;
+    if (t < T_SLAM)
+        dy = t * t * 60 / (T_SLAM * T_SLAM) - 60;
+    else if (t < T_SLAM + 5 * 40)
+        dy = shake[(t - T_SLAM) / 40];
+    else if (t >= T_LEAVE) {
+        dy = (t - T_LEAVE) * (t - T_LEAVE) * 64 / ((T_END - T_LEAVE) * (T_END - T_LEAVE));
+        gfx_color(ctx, GFX_OFF);        /* the page is already drawn: cover what isn't free yet */
+        gfx_fill(ctx, 0, dy > GFX_H - 1 ? GFX_H - 1 : dy, GFX_W - 1, GFX_H - 1);
+        gfx_color(ctx, GFX_ON);
+    }
+    RUNS(ctx, splash_jaw, dy, GFX_H, GFX_W);
+    if (t >= T_LETTERS)
+        RUNS(ctx, splash_word, dy, GFX_H, 39 + 13 * (1 + (t - T_LETTERS) / T_LETTER));
+    splash_drop_draw(ctx, t < T_DROP_2 ? t - T_DROP_1 : t - T_DROP_2, dy);
+}
+
+static int splash_ms(void)
+{
+    return SPLASH ? (int)((uint32_t)(V->clock - SPLASH_START) / (TK_PER_S / 1000)) : T_END;
+}
+
+static void splash_end(void)            /* anything you touch does this too */
+{
+    SPLASH = 0;
+    cpage_redraw();
+}
+
+#define HIT_STEP (TK_PER_S / 16)        /* time per pixel of the listening screen: 8 s in all */
+
+static void vamp_tick(int ms)
+{
+    (void)ms;
+    if (SPLASH) {
+        if (splash_ms() >= T_END)
+            SPLASH = 0;
+        cpage_redraw();
+        return;
+    }
+    /* Draw only when something changed: the loop's parts, the pass, 1/64 of it, the settings. */
+    if (!vamp_ready || V->cmd_start)
+        return;
+    int32_t now = V->clock;
+    uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
+    if (V->cells) {
+        int pass = vamp_pass(now);
+        sum = sum * 31 + (uint32_t)(now - V->t0 - pass * V->length) / (uint32_t)(V->length / 64 + 1);
+        sum = sum * 31 + (uint32_t)pass;
+        sum = sum * 31 + (uint32_t)V->length;
+        sum = sum * 31 + (uint32_t)V->cells * 4 + V->recording * 2u + V->full;
+        for (int i = 0; i < V->cells; i++)
+            sum = sum * 31 + V->letters[i];
+    } else {
+        sum = sum * 31 + V->recording;
+        if (V->heard_n) {
+            sum = sum * 31 + (uint32_t)now / HIT_STEP;
+            sum = sum * 31 + V->heard_count;
+        }
+    }
+    if (sum != DRAWN) {
+        DRAWN = sum;
+        cpage_redraw();
+    }
+}
+
+static char *put(char *p, const char *s)
+{
+    while (*s)
+        *p++ = *s++;
+    return p;
+}
+
+static char *put_int(char *p, uint32_t v)
+{
+    char d[12];
+    int n = 0;
+    do
+        d[n++] = (char)('0' + v % 10);
+    while (v /= 10);
+    while (n)
+        *p++ = d[--n];
+    return p;
+}
+
+#define BAR_H 15                        /* the settings on top, with their line */
+
+/* What CTRL 1..3 can set now. RIFF and METER only matter until there is a loop; METER a little
+   longer after ONCE, where it can still correct the guess. */
+static int knob_used(int knob)
+{
+    if (knob == 1)
+        return !V->cells;
+    if (knob == 2)
+        return V->cells ? V->bare : V->want_once;
+    return knob == 3;
+}
+
+/* They stand above the screen in the same order: name above value, as sample-knobs shows them */
+static void draw_settings(cpage_ctx *ctx)
+{
+    static const char *const names[3] = {"RIFF", "METER", "QUANT"};
+    char quant[8], *p = put_int(quant, V->want_quant);
+    p = put(p, "%");
+    *p = 0;
+    const char *values[3] = {V->want_once ? "ONCE" : "TWICE",
+                             V->want_meter == 4 ? "4/4" : V->want_meter == 3 ? "3/4" : "AUTO", quant};
+    for (int i = 0; i < 3; i++) {
+        int cx = GFX_W * (2 * i + 1) / 6;
+        if (!knob_used(i + 1))
+            continue;
+        gfx_font(ctx, FONT_3X5);
+        gfx_text_centred(ctx, cx, 0, names[i]);
+        gfx_font(ctx, FONT_P);
+        gfx_text_centred(ctx, cx, 6, values[i]);
+    }
+    gfx_fill(ctx, 0, BAR_H - 1, GFX_W - 1, BAR_H - 1);
+}
+
+static void draw_loop(cpage_ctx *ctx, int cells)
+{
+    int32_t now = V->clock;
+    int pass = vamp_pass(now), cell = (pass - V->first) % cells;
+    if (cell < 0)
+        cell += cells;
+    int big = cells <= 4, row_n = cells > 8 ? 8 : cells;
+    int w = big ? 28 : 16, h = big ? 21 : 13, line = big ? 18 : 9;
+    int x0 = (GFX_W - row_n * w) / 2, y0 = big ? 22 : cells > 8 ? 17 : 26;
+    gfx_font(ctx, big ? FONT_L1 : FONT_BB1);
+    for (int i = 0; i < cells; i++) {   /* the parts; the one that plays is underlined */
+        char letter[2] = {(char)('A' + V->letters[i]), 0};
+        int cx = x0 + i % 8 * w + w / 2, y = y0 + i / 8 * 18;
+        gfx_text_centred(ctx, cx, y, letter);
+        if (i == cell)
+            gfx_fill(ctx, cx - line / 2, y + h + 1, cx - line / 2 + line - 1, y + h + (cells > 8 ? 1 : 2));
+    }
+    int32_t into = now - V->t0 - pass * V->length;
+    int x = (int)((cell * 64 + into / (V->length / 64 + 1)) * GFX_W / (cells * 64));
+    if (x > 0)                          /* how far the loop is */
+        gfx_fill(ctx, 0, 54, x < GFX_W ? x - 1 : GFX_W - 1, 55);
+}
+
+/* Before there is a loop: what to do, and a tick for every hit that was heard */
+static void draw_listening(cpage_ctx *ctx)
+{
+    char buf[16], *p = buf;
+    int32_t now = V->clock;
+    int n = V->heard_n, beats = V->plan.beats, meter = V->plan.meter;
+    int32_t length = V->plan.length;
+    if (V->want_once && n && beats > 0 && V->plan_for == V->plan_asked) {
+        int32_t beat = length / beats, left = V->heard[0].t + length + beat * meter - now;
+        p = put(p, "IN ");
+        p = put_int(p, left > 0 ? (uint32_t)(left / (beat + 1) + 1) : 0);
+        *p = 0;
+    } else {
+        p = put(p, !V->recording ? "REC OFF" : V->want_once ? "PLAY IT ONCE" : "PLAY IT TWICE");
+        *p = 0;
+    }
+    gfx_font(ctx, FONT_BB1);
+    gfx_text_centred(ctx, GFX_W / 2, 25, buf);
+    for (int i = 0; i < n && i < MAX_HIST; i++) {
+        int32_t ago = (now - V->heard[i].t) / HIT_STEP;
+        if (ago >= 0 && ago < GFX_W)
+            gfx_fill(ctx, GFX_W - 1 - ago, 49, GFX_W - 1 - ago, 55);
+    }
+}
+
+static void vamp_draw(cpage_ctx *ctx)
+{
+    int t = splash_ms();
+    if (t < T_LEAVE) {
+        splash_draw(ctx, t);
+        return;
+    }
+    if (vamp_ready && !V->cmd_start) {
+        draw_settings(ctx);
+        /* read once: SMPL_TASK may clear the loop while we draw */
+        int cells = V->cells;
+        if (cells) {
+            char buf[16], *p = put_int(buf, ((uint32_t)(60 * TK_PER_S) * (uint32_t)V->beats
+                                             + (uint32_t)V->length / 2) / (uint32_t)V->length);
+            p = put(p, " BPM");
+            *p = 0;
+            draw_loop(ctx, cells);
+            gfx_font(ctx, FONT_3X5);
+            gfx_text(ctx, 0, 58, buf);
+            if (!V->recording)
+                gfx_text_right(ctx, GFX_W - 1, 58, "REC OFF");
+        } else {
+            draw_listening(ctx);
+        }
+    }
+    if (t < T_END)
+        splash_draw(ctx, t);
+}
+
+static int vamp_pad(void *page, int down, int pad, int velocity)
+{
+    if (down && pad == PAD_CHROMATIC && Key_IsHeld(KEY_SHIFT)) {
+        splash_end();
+        UI_RequestPage(PAGE_CHROMATIC); /* Roland's pad code opens it only from a fixed list of pages */
+        return 1;
+    }
+    Page_HandlePad(page, down, pad, velocity);
+    REDRAW_FLAGS = 0xFFFF;              /* as the top screen does after it */
+    if (down && SPLASH)
+        splash_end();
+    return 1;
+}
+
+#define KNOB_REST_MS 500                /* a knob at rest this long must move 2 steps: pot jitter */
+
+static void vamp_knob(int knob, int v)
+{
+    if (Page_HasEfxEdit(cpage_object())) {
+        Knob_ToEffect(cpage_object(), knob, v);
+        return;
+    }
+    if (!vamp_ready || Key_IsHeld(KEY_SHIFT) || !knob_used(knob))       /* SHIFT: a second page, later */
+        return;
+    int k = knob - 1, moved = v - KNOB_POS[k];
+    uint32_t now = SYS_MS;
+    if (now - KNOB_MS[k] > KNOB_REST_MS && moved < 2 && moved > -2)
+        return;
+    KNOB_POS[k] = (uint8_t)v;
+    KNOB_MS[k] = now;
+    if (knob == 1)
+        V->want_once = v < 64;
+    else if (knob == 2)
+        V->want_meter = v < 43 ? 0 : v < 86 ? 4 : 3;
+    else
+        V->want_quant = (uint8_t)((v * 21 >> 7) * 5);   /* 0..100 % in steps of 5 */
+    if (SPLASH)
+        splash_end();
+    cpage_redraw();
+}
+
+/* Effect buttons. Roland's code takes them only on a fixed list of pages, so it sees the chromatic
+   page here, where they work the same way. One difference, the user's wish: the button of an effect that
+   is on, but not on the screen, only brings it there; Roland would turn it off. */
+static int effect_key(int down, int key)
+{
+    void *page = cpage_object();
+    int bus = PickStore_Get(PICK_STORE, 0x3A, 0);
+    if (key < KEY_EFFECT_1 || key > KEY_EFFECT_6 || !page)
+        return 0;
+    if (!Key_IsHeld(KEY_SHIFT) && !Key_IsHeld(KEY_VALUE_PRESS) && !Key_IsHeld(KEY_BUS)
+            && Efx_Get(EFX, EFX_LIT, bus) == key - KEY_EFFECT_1 + 1) {
+        if (down && !Page_HasEfxEdit(page)) {
+            EfxEdit_OpenOn(page, 1);
+            EFFECT_OPENED = (uint32_t)key;
+            REDRAW_FLAGS = 0xFFFF;
+            return 1;
+        }
+        /* MFX turns off on release, if VALUE hasn't picked another effect meanwhile */
+        if (!down && EFFECT_OPENED == (uint32_t)key && key == KEY_EFFECT_6
+                && Efx_Get(EFX, EFX_MFX, bus) == MFX_SHOWN[bus]) {
+            EFFECT_OPENED = 0;
+            return 1;
+        }
+    }
+    EFFECT_OPENED = 0;
+    uint16_t was = CURRENT_PAGE;
+    CURRENT_PAGE = PAGE_CHROMATIC;
+    TopScreen_HandleKey(page, down, key);
+    CURRENT_PAGE = was;
+    return 1;
+}
+
+static int vamp_key_up(int key)
+{
+    return effect_key(0, key);
+}
+
+static int vamp_key_down(int key)
+{
+    if (SPLASH)
+        splash_end();
+    if (effect_key(1, key))
+        return 1;
+    if (key == KEY_EXIT) {
+        if (Page_HasEfxEdit(cpage_object())) {          /* back to Vamp, the effect stays on */
+            TopScreen_HandleKey(cpage_object(), 1, key);
+            return 1;
+        }
+        V->cmd_stop = 1;
+        return 0;                       /* page.c: back */
+    }
+    if (Key_IsHeld(KEY_SHIFT))
+        return 1;                       /* SHIFT + BANK will select the track */
+    if (key == KEY_PITCH_SPEED) {       /* Roland's panel, a page of its own; its EXIT comes back here */
+        TopScreen_HandleKey(cpage_object(), 1, key);
+        return 1;
+    }
+    command(key);
+    if (key == KEY_COPY && V->cells && (2 * V->cells > MAX_CELLS || 2 * V->n > MAX_NOTES))
+        Popup_Show("LOOP IS FULL", POPUP_MS);
+    if (key == KEY_REC_SETTING && vamp_ready) {
+        V->chords = !V->chords;
+        Popup_Show(V->chords ? "REC: CHORD" : "REC: SINGLE", POPUP_MS);
+    }
+    if (key >= KEY_BANK_A && key <= KEY_BANK_E) {
+        TopScreen_HandleKey(cpage_object(), 1, key);
+        cpage_redraw();
+    }
+    return 1;
+}
+
+const struct cpage vamp_page = {
+    .draw = vamp_draw,
+    .tick = vamp_tick,
+    .key_down = vamp_key_down,
+    .key_up = vamp_key_up,
+    .pad = vamp_pad,
+    .knob = vamp_knob,
+    .tick_ms = 30,
+};

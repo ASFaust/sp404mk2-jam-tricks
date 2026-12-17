@@ -71,7 +71,7 @@
 800200E0 f Voice_Start             # from Pad_Trigger; calls SmplCharge_Init
 800241C8 f Voice_InitFromSample    # copies the sample's record into voice i (0x28820 bytes each from 0x805F8834)
 80186BC0 f SmplPrm_Set             # "CSmplPrm": pad parameter setter; id 0x6A.. at pad*0xAC + 0xE0 + (id-0x6A)*4
-800F7518 f PitchPanel_Draw         # pitch/speed panel: "BPM VALUE", or with key 0x2A held "VINYL" / "VARI"
+800F7518 f PitchPanel_Draw         # pitch/speed panel (page 4, level 0x16, opened by key 0x18): "BPM VALUE", or with key 0x2A held "VINYL" / "VARI"
 2023F000 d g_stretch_state         # StretchState[voice], 0x328 bytes each (OCRAM)
 20245500 d g_render_out_0          # Voice_RenderSetup output buffer set 0 (int16 L); its int32 conversion buffers follow
 20249500 d g_render_scratch_0      # set 0: two 8 KB int32 conversion buffers, free while the resampler runs (tsx.c scratch)
@@ -326,6 +326,11 @@
 800CECA8 f PadStore_Name           # (store, pad): store + 0x6CFC + pad * 0x18 if the pad has a sample
 800F0300 f Surface1_MeasureText    # surface slot 0x13C (surface, rect, font, text, len): {0, 0, w - 2, h - 2}
 80183C48 f TopScreen_Knob          # vt_TopScreen slot 0xE4 (page, knob 1..3, 0..127): FUN_800CC030 in the normal mode (patched by sample-knobs)
+80134218 f EfxButton               # (page, down, key 0x2B..0x30): effect buttons; only on a fixed list of pages (1, 4, 5, ... 0x18, ... 0x2B). Lit button: off
+800BD800 f EfxEdit_OpenOn          # (page, 1): adds the XITEM_EFXEDIT item (group 4) to the page, object in DAT_8059259C
+800DA010 f Efx_Get                 # (g_efx, id, bus): 0x276 button lit (0 = off, 1..6), 0x27B MFX's effect, 0x27C the bus's effect; bus = PickStore 0x3A
+82DFEED0 d g_efx
+802459D0 d g_efx_mfx_shown         # int per bus: MFX's effect when it was turned on
 800CC030 f Knob_ToEffect           # (page, knob, value): if the selected bus has an effect on, open the effect display and set it
 800CE420 f Page_HasEfxEdit         # (page): the effect edit object DAT_8059259C is one of its items
 800F8DB8 f PitchPanel_OnKnob       # pitch/speed panel slot 0xE4: CTRL 1 SPEED, 2 PITCH (VINYL: SPEED), 3 VOLUME; SHIFT: fine, FINE, PAN
@@ -334,3 +339,8 @@
 800C15F0 f KnobPickup_Turn         # (pickup, value, knob, ?): applies once the knob reaches the value (slot 0x10)
 80098460 f PadParam_CopyToLinked   # (page, id, value, pad): copies to PAD LINK partners (DAT_80591B60 1) or the bank (2)
 80133B30 f Page_SelectedPad        # XPage slot 0x14C: pad store 0 * 16 + pad store 1
+80194738 f SmplTask_OnEvent        # (task, event): 0/3 pad events, 2 parameter messages, 9 pattern notes, ...; SMPL_TASK vtable slot 0x20
+800BD5A0 f Note_Capture            # (event bytes): every pad press and release, for pattern recording; SMPL_TASK
+80067A68 f Note_Play               # (type, pad, velocity, note byte): pattern notes; type 0 pad, 0x14 chromatic, velocity 0 release
+800C2638 f Task_SetBits            # (task object, bits): wakes a task; bits map to events (SMPL_TASK: FUN_80194A98)
+800C7DB8 f Page_HandlePad          # (page, down, pad, velocity): the pads of most pages

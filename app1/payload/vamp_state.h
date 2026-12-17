@@ -1,0 +1,130 @@
+/* Vamp's looper: state and interfaces (docs/app1/topics/vamp.md). C version of
+ * app1/proto/vamp/engine.py (vamp_engine.c) and detect.py (vamp_find.c); both also compile on the
+ * PC, where proto/vamp/test_c.py compares them with the Python code.
+ *
+ * Who runs what on the SP:
+ *   audio interrupt   hook_seq_clock: counts `clock`, wakes SMPL_TASK (vamp.c)
+ *   SMPL_TASK (6)     everything in vamp_engine.c, after Roland's handler: the task that also
+ *                     gets every pad press, so input and playback need no locks
+ *   panel task (29)   vamp_find_poll, the slow recognition, on a copy of the notes; the pages
+ * The panel task only writes cmd_*, *_asked, want_*, plan (until plan_for says whose it is) and,
+ * while found_ready is 0, `found`.
+ */
+#ifndef VAMP_STATE_H
+#define VAMP_STATE_H
+
+#include <stdint.h>
+
+#define TK_PER_S 24000                  /* time unit: Roland's sequencer clock, 32 per 64 audio frames */
+#define TK(s) ((int32_t)((s) * TK_PER_S + 0.5f))
+#define MAX_CELLS 16
+#define MAX_NOTES 448                   /* in the whole loop */
+#define MAX_HIST 128                    /* played before the loop starts */
+#define MAX_OFFS 48
+#define MAX_HELD 16
+#define PLAIN 0xFF                      /* `note` of an ordinary pad; else chromatic note byte, 7 bits */
+
+struct vnote {                          /* a note of the loop */
+    int32_t pos, dur;                   /* pos: raw, pulled to the grid by the quantize strength */
+    int32_t raw;                        /* as played; notes of one step share it */
+    int32_t done;                       /* last pass in which it was played (or left to the player) */
+    int32_t by;                         /* last pass in which the player played it */
+    uint8_t pad, note, vel;
+    uint8_t cell : 5, finer : 2;        /* finer: this many times the riff's grid */
+};
+
+struct vheard {                         /* a note the player played */
+    int32_t t, dur;                     /* dur -1: still held */
+    uint8_t pad, note, vel, unused;
+};
+
+struct vfound {                         /* the recognizer's result */
+    int32_t length, one;                /* one: time of the latest beat 1 */
+    int32_t beats, n;
+    uint32_t heard;                     /* heard_count of the notes it looked at */
+    struct { int32_t pos; uint8_t pad, note, vel, unused; } notes[MAX_HIST];
+};
+
+struct vplan {                          /* ONCE: what the riff played so far would become */
+    int32_t length, beats, meter;       /* beats 0: no idea */
+};
+
+struct vsearch {                        /* the panel task's search for that, done in slices */
+    uint32_t asked;                     /* the plan it works on */
+    float beat, cost;                   /* the next beat length to try, 0 = start; the best so far */
+    struct vplan best;
+};
+
+struct vamp {
+    volatile int32_t clock;
+    volatile uint8_t cmd_start, cmd_stop, cmd_clear;
+    volatile uint8_t double_asked, rec_asked;       /* presses so far, written by the panel task */
+    uint8_t double_done, rec_done;                  /* and how many of them are dealt with */
+
+    /* settings; kept when the loop is cleared. want_*: from the knobs, the others in use */
+    volatile uint8_t want_once, want_meter, want_quant, chords;
+    uint8_t once, meter, quant;         /* once 0/1; meter 0 = AUTO, 3, 4; quant 0..100 % */
+
+    /* listening */
+    struct vheard heard[MAX_HIST];
+    volatile int32_t heard_n;
+    volatile uint32_t heard_count;      /* ever; also changes when the loop is cleared */
+    volatile uint32_t looked_at;        /* heard_count vamp_find_poll has already dealt with */
+    volatile uint32_t found_ready;
+    struct vfound found;
+    volatile uint32_t plan_asked, plan_for;         /* a plan is wanted; the one plan answers */
+    struct vplan plan;
+    struct vsearch search;
+    volatile int32_t released;          /* when a pad last came up */
+    volatile uint8_t bare;              /* the loop is still just the riff played ONCE */
+
+    /* the loop; cells = 0: still listening */
+    volatile int32_t cells;
+    int32_t n, length, beats, parts, t0, first;
+    int32_t usual, tol, lead, along;
+    volatile uint8_t recording, full;
+    uint8_t letters[MAX_CELLS];         /* 0 = A */
+    struct vnote notes[MAX_NOTES];
+    int32_t offs_n, held_n;
+    struct { int32_t t; uint8_t pad, note; } offs[MAX_OFFS];    /* note-offs to come */
+    struct { int32_t t; int16_t i; uint8_t pad, note; } held[MAX_HELD];   /* new notes still held */
+
+    struct vheard copy[MAX_HIST];       /* vamp_find_poll's working copy */
+};
+
+#ifdef VAMP_HOST
+extern struct vamp vamp_state;
+#define V (&vamp_state)
+#else
+#include "ram.h"
+#define V ((struct vamp *)VAMP_LOOP_RAM)
+#endif
+
+/* vamp_engine.c; call from SMPL_TASK only */
+void vamp_reset(int flush);             /* flush: end the notes that are sounding */
+void vamp_note(int32_t t, int on, int pad, int note, int vel);
+void vamp_double(int32_t now);
+void vamp_tick_engine(int32_t now);
+void vamp_defaults(void);               /* the settings at power-on */
+int32_t vamp_starts_in(int32_t now);    /* ONCE: time until the planned loop starts */
+int vamp_pass(int32_t now);             /* pass number, also for the display */
+/* vamp_find.c; panel task */
+void vamp_find_poll(int32_t now);
+/* supplied by vamp.c (by the test on the PC) */
+void vamp_send(int on, int pad, int note, int vel);
+
+/* small maths, the payload has no libm (vamp_find.c) */
+static inline int ifloor(float x)
+{
+    int i = (int)x;
+    return i - (x < (float)i);
+}
+static inline int iround(float x) { return ifloor(x + 0.5f); }
+static inline float absf(float x) { return x < 0 ? -x : x; }
+static inline int32_t absi(int32_t x) { return x < 0 ? -x : x; }
+static inline int32_t mini(int32_t a, int32_t b) { return a < b ? a : b; }
+static inline int32_t maxi(int32_t a, int32_t b) { return a > b ? a : b; }
+float vamp_sin(float x);
+float vamp_atan2(float y, float x);
+
+#endif

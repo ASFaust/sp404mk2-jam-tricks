@@ -21,6 +21,8 @@
 #include "inkey.h"
 #include "ram.h"
 
+int vamp_chrom_key(int key);                    /* vamp.c */
+
 #define REG(a) (*(volatile uint32_t *)(a))
 
 /* Feature flags, 0 here; make_image.py writes 1 into the image for the patches chosen. */
@@ -263,6 +265,8 @@ void chrom_limit_trigger(int type, int pad, volatile uint32_t *note)
 int hook_chrom_on_key(void *page, int key)
 {
     int r = 0;
+    if (vamp_chrom_key(key))                    /* vamp.c: REC, DEL, COPY while it runs */
+        return 1;
     if (chrom_voices)
         r = voices_on_key(page, key);
     if (!r)
