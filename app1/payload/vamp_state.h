@@ -25,6 +25,7 @@
 #define PLAIN 0xFF                      /* `note` of an ordinary pad; else chromatic note byte, 7 bits */
 #define UNDO_BYTES (48 * 1024)          /* vamp_undo.c's journal */
 #define TAKE_ANY 0x7FFFFFFF             /* take_cycle: the open take takes every note */
+enum { EDIT_MOVE = 1, EDIT_DELETE, EDIT_DUPLICATE, EDIT_REVERSE };     /* sequence edit, on a part */
 
 struct vnote {                          /* a note of the loop */
     int32_t pos, dur;                   /* pos: raw, pulled to the grid by the quantize strength */
@@ -95,6 +96,12 @@ struct vamp {
 
     struct vheard copy[MAX_HIST];       /* vamp_find_poll's working copy */
 
+    /* sequence edit: the panel task asks (one at a time), SMPL_TASK does it (vamp_edit) */
+    volatile uint8_t edit_asked, edit_op, edit_cell;
+    volatile int8_t edit_dir;           /* MOVE: -1 left, 1 right */
+    uint8_t edit_done;
+    uint8_t sel_on, sel, menu, item;    /* the panel task's: a part selected; 1 its menu, 2 moving it */
+
     /* undo (vamp_undo.c): a ring of snapshots of the loop */
     volatile uint32_t undo_n;           /* entries; read by the panel task for its pop-up */
     uint32_t undo_head, undo_used;      /* the oldest entry's start; bytes in use */
@@ -121,6 +128,8 @@ void vamp_defaults(void);               /* the settings at power-on */
 int32_t vamp_starts_in(int32_t now);    /* ONCE: time until the planned loop starts */
 int vamp_pass(int32_t now);             /* pass number, also for the display */
 int32_t vamp_snap(int32_t raw, int finer);      /* where a note plays: QUANT and SWING */
+void vamp_resync(int32_t now);          /* after the notes changed: what is due now counts as played */
+int vamp_edit(int op, int cell, int dir, int32_t now);  /* sequence edit; 0: not possible */
 /* vamp_undo.c; SMPL_TASK */
 void vamp_undo_clear(void);
 void vamp_undo_save(void);              /* before an edit */

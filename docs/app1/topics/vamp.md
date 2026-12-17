@@ -61,6 +61,7 @@ the last column.
 | SHIFT + CTRL knobs | Second page of settings: SWING on CTRL 1 (built) | yes | |
 | SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
 | SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); BANK alone stays the bank | later version | |
+| VALUE wheel, VALUE press | Sequence edit: select a part, its menu (built, see "Sequence edit") | yes | |
 | SHIFT + VALUE wheel | Loop one beat longer / shorter | not in the first version | |
 | Screen | The chain (A A B B) of the selected track | yes | last line |
 
@@ -181,13 +182,42 @@ Gaps, with proposals:
   usual on a still page.
 - ~~**The sample mode row must work in Vamp**~~: BPM SYNC, GATE, LOOP, REVERSE, ROLL. Built (2026-12-18) from the
   decompiler, not tested on the device: see "The sample mode row" below.
-- **Sequence edit mode**: the VALUE wheel selects a part of the chain (an inverted box around its letter); pressing
+- ~~**Sequence edit mode**~~: the VALUE wheel selects a part of the chain (an inverted box around its letter); pressing
   it opens a small menu, chosen with the wheel and a second press: MOVE, DELETE, DUPLICATE, REVERSE. The part that
-  plays then needs another mark than the underline, e.g. a small dot above its letter.
+  plays then needs another mark than the underline, e.g. a small dot above its letter. Built (2026-12-18) as
+  described, tested on the PC only: see "Sequence edit" below.
 - ~~**Swing**~~ on SHIFT + CTRL 1 (the second page of knobs). Built (2026-12-18), tested on the PC only, see "Swing" below.
 - Decided against: unlocking PITCH on the pitch/speed panel in chromatic mode. Roland locks that knob there (stock
   behaviour, checked on the device), and with `chrom-voices` PITCH is added to every chromatic note, so the knob
   would transpose live. Left as Roland has it.
+
+### Sequence edit
+
+On Vamp's page, with a loop. Pictures of these screens: `app1/proto/vamp/preview.py` (below).
+
+- **VALUE wheel** (keys `0x3F`/`0x40`): the first turn, or a press, selects the part that plays (inverted box). Further
+  turns select another one. While a part is selected, the one that plays has a dot above its letter instead of the
+  underline.
+- **VALUE press**: the menu MOVE, DELETE, DUPLICATE, REVERSE; the wheel picks, a press does it.
+  - MOVE: then each turn moves the part one place (`< MOVE >` at the bottom right); a press or EXIT ends it.
+  - DELETE: the part goes. The only part can't (pop-up THE ONLY PART: DEL).
+  - DUPLICATE: a copy right after it, which is then selected. Pop-up LOOP IS FULL at 16 parts or 448 notes.
+  - REVERSE: its notes mirrored on the grid: the last step becomes the first; the player's timing around each step
+    and notes between steps stay as they were. It gets a new letter unless it now equals another part.
+- **EXIT** steps back: the menu, moving, the selection, and only then out of Vamp.
+- The part that plays when an edit comes goes on playing, wherever it moved; if it was deleted, the next one
+  goes on from there. Every edit is one step of undo.
+- How: the panel task hands one edit at a time to SMPL_TASK (`edit_*` in `vamp_state.h`, `vamp_edit` in
+  `vamp_engine.c`), which owns the loop. Wheel steps that come while one is still open are dropped.
+- Not checked on the device: which way the wheel turns (`0x40` is taken as right), and that the wheel arrives as
+  keys on our page as on the chromatic page (`custom-pages.md`); if it comes as encoder messages instead, the
+  page's `encoder` callback must take it.
+- Tests: `app1/proto/vamp/test_edit.py` (scripted performances on the C code: what must play after each edit).
+
+**Previews.** `python3 app1/proto/vamp/preview.py out.png` compiles `vamp.c` itself with the loop's C code for
+the PC (32 bit, so Roland's addresses fit its import words; needs `gcc-multilib`), stubs Roland's functions, plays
+a scene to it (a riff twice, x2, a part over it, the edit menu, SWING, undo) and draws what the page draws with
+the SP's own fonts (`spfont.py`, so the firmware and Pillow).
 
 ### The sample mode row
 

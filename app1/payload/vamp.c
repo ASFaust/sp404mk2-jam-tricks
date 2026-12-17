@@ -276,9 +276,15 @@ static void vamp_tick(int ms)
     /* Draw only when something changed: the loop's parts, the pass, 1/64 of it, the settings. */
     if (!vamp_ready || V->cmd_start)
         return;
+    int cells = V->cells;               /* the loop may have gone (DEL, undo) or shrunk */
+    if (!cells)
+        V->sel_on = V->menu = 0;
+    else if (V->sel >= cells)
+        V->sel = (uint8_t)(cells - 1);
     int32_t now = V->clock;
     uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
     sum = sum * 31 + V->want_swing * 2u + (Key_IsHeld(KEY_SHIFT) != 0);     /* SHIFT: the second page */
+    sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
     if (V->cells) {
         int pass = vamp_pass(now);
         sum = sum * 31 + (uint32_t)(now - V->t0 - pass * V->length) / (uint32_t)(V->length / 64 + 1);
@@ -374,8 +380,16 @@ static void draw_loop(cpage_ctx *ctx, int cells)
     for (int i = 0; i < cells; i++) {   /* the parts; the one that plays is underlined */
         char letter[2] = {(char)('A' + V->letters[i]), 0};
         int cx = x0 + i % 8 * w + w / 2, y = y0 + i / 8 * 18;
+        int boxed = V->sel_on && i == V->sel;
+        if (boxed) {                    /* the selected part, inverted */
+            gfx_fill(ctx, cx - w / 2 + 1, y - 1, cx + w / 2 - 2, y + h);
+            gfx_color(ctx, GFX_OFF);
+        }
         gfx_text_centred(ctx, cx, y, letter);
-        if (i == cell)
+        gfx_color(ctx, GFX_ON);
+        if (i == cell && V->sel_on)     /* the one that plays: a dot above it while editing */
+            gfx_fill(ctx, cx - 1, y - 3, cx, y - 2);
+        else if (i == cell)
             gfx_fill(ctx, cx - line / 2, y + h + 1, cx - line / 2 + line - 1, y + h + (cells > 8 ? 1 : 2));
     }
     int32_t into = now - V->t0 - pass * V->length;
@@ -409,6 +423,122 @@ static void draw_listening(cpage_ctx *ctx)
     }
 }
 
+/* ---- sequence edit: the VALUE wheel selects a part, a press opens its menu ---- */
+
+enum { MENU_NONE, MENU_OPEN, MENU_MOVING };
+static const char *const menu_items[4] = {"MOVE", "DELETE", "DUPLICATE", "REVERSE"};
+#define MENU_N 4
+
+static void draw_menu(cpage_ctx *ctx)
+{
+    int x0 = 30, x1 = GFX_W - 31, y0 = 16;
+    gfx_color(ctx, GFX_OFF);
+    gfx_fill(ctx, x0, y0, x1, y0 + 4 + 9 * MENU_N);
+    gfx_color(ctx, GFX_ON);
+    gfx_frame(ctx, x0, y0, x1, y0 + 4 + 9 * MENU_N);
+    gfx_font(ctx, FONT_P);
+    for (int i = 0; i < MENU_N; i++) {
+        int y = y0 + 3 + 9 * i;
+        if (i == V->item) {
+            gfx_fill(ctx, x0 + 2, y - 1, x1 - 2, y + 7);
+            gfx_color(ctx, GFX_OFF);
+        }
+        gfx_text_centred(ctx, GFX_W / 2, y, menu_items[i]);
+        gfx_color(ctx, GFX_ON);
+    }
+}
+
+static int playing_part(void)
+{
+    int cells = V->cells, cell = (vamp_pass(V->clock) - V->first) % cells;
+    return cell < 0 ? cell + cells : cell;
+}
+
+/* Hand an edit to SMPL_TASK; 0 while the one before isn't done yet */
+static int post_edit(int op, int dir)
+{
+    if (V->edit_asked != V->edit_done)
+        return 0;
+    V->edit_op = (uint8_t)op;
+    V->edit_cell = V->sel;
+    V->edit_dir = (int8_t)dir;
+    __asm__ volatile("" ::: "memory");
+    V->edit_asked++;
+    return 1;
+}
+
+static int notes_in(int cell)
+{
+    int k = 0, n = V->n;
+    for (int i = 0; i < n; i++)
+        k += V->notes[i].cell == cell;
+    return k;
+}
+
+static void edit_wheel(int dir)
+{
+    int cells = V->cells;
+    if (!V->sel_on) {
+        V->sel_on = 1;
+        V->menu = MENU_NONE;
+        V->sel = (uint8_t)playing_part();
+    } else if (V->menu == MENU_OPEN) {
+        int i = V->item + dir;
+        V->item = (uint8_t)(i < 0 ? 0 : i >= MENU_N ? MENU_N - 1 : i);
+    } else if (V->menu == MENU_MOVING) {
+        int to = V->sel + dir;
+        if (to >= 0 && to < cells && post_edit(EDIT_MOVE, dir))
+            V->sel = (uint8_t)to;
+    } else {
+        int i = V->sel + dir;
+        V->sel = (uint8_t)(i < 0 ? 0 : i >= cells ? cells - 1 : i);
+    }
+    cpage_redraw();
+}
+
+static void edit_press(void)
+{
+    int cells = V->cells;
+    if (!V->sel_on) {
+        edit_wheel(0);
+        return;
+    }
+    if (V->menu == MENU_NONE) {
+        V->menu = MENU_OPEN;
+        V->item = 0;
+    } else if (V->menu == MENU_MOVING) {
+        V->menu = MENU_NONE;
+    } else if (V->item == 0) {
+        V->menu = MENU_MOVING;
+    } else {
+        V->menu = MENU_NONE;
+        if (V->item == 1 && cells == 1)
+            Popup_Show("THE ONLY PART: DEL", POPUP_MS);
+        else if (V->item == 2 && (cells >= MAX_CELLS || V->n + notes_in(V->sel) > MAX_NOTES))
+            Popup_Show("LOOP IS FULL", POPUP_MS);
+        else if (post_edit(V->item == 1 ? EDIT_DELETE : V->item == 2 ? EDIT_DUPLICATE : EDIT_REVERSE, 0)) {
+            if (V->item == 1 && V->sel == cells - 1)
+                V->sel = (uint8_t)(cells - 2);
+            else if (V->item == 2)
+                V->sel = (uint8_t)(V->sel + 1);     /* on the copy */
+        }
+    }
+    cpage_redraw();
+}
+
+/* EXIT steps back: the menu, moving, the selection; 0 when there was nothing to close */
+static int edit_exit(void)
+{
+    if (!V->sel_on)
+        return 0;
+    if (V->menu != MENU_NONE)
+        V->menu = MENU_NONE;
+    else
+        V->sel_on = 0;
+    cpage_redraw();
+    return 1;
+}
+
 static void vamp_draw(cpage_ctx *ctx)
 {
     int t = splash_ms();
@@ -428,8 +558,12 @@ static void vamp_draw(cpage_ctx *ctx)
             draw_loop(ctx, cells);
             gfx_font(ctx, FONT_3X5);
             gfx_text(ctx, 0, 58, buf);
-            if (!V->recording)
+            if (V->sel_on && V->menu == MENU_MOVING)
+                gfx_text_right(ctx, GFX_W - 1, 58, "< MOVE >");
+            else if (!V->recording)
                 gfx_text_right(ctx, GFX_W - 1, 58, "REC OFF");
+            if (V->sel_on && V->menu == MENU_OPEN)
+                draw_menu(ctx);
         } else {
             draw_listening(ctx);
         }
@@ -543,11 +677,23 @@ static int vamp_key_down(int key)
             TopScreen_HandleKey(cpage_object(), 1, key);
             return 1;
         }
+        if (edit_exit())
+            return 1;
         V->cmd_stop = 1;
         return 0;                       /* page.c: back */
     }
     if (sample_row_key(1, key))
         return 1;
+    if (V->cells && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
+        if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
+            edit_wheel(key == KEY_WHEEL_UP ? 1 : -1);
+            return 1;
+        }
+        if (key == KEY_VALUE_PRESS) {
+            edit_press();
+            return 1;
+        }
+    }
     if (Key_IsHeld(KEY_SHIFT)) {        /* SHIFT + BANK will select the track */
         const char *text = command(key);
         if (text)

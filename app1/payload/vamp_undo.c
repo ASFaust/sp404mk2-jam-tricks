@@ -137,13 +137,8 @@ int vamp_undo(int32_t now)
     V->lead = 0;
     V->along = LONG_AGO;
     V->cells = h.cells;
-    /* the snapshot's pass marks are old: due ones count as played, the rest still comes */
-    int c = vamp_pass(now);
-    for (int i = 0; i < V->n; i++) {
-        struct vnote *x = &V->notes[i];
-        x->pos = vamp_snap(x->raw, x->finer);   /* QUANT or SWING may have changed since */
-        x->done = V->t0 + c * V->length + x->pos < now ? c : c - 1;
-        x->by = LONG_AGO;
-    }
+    for (int i = 0; i < V->n; i++)      /* QUANT or SWING may have changed since */
+        V->notes[i].pos = vamp_snap(V->notes[i].raw, V->notes[i].finer);
+    vamp_resync(now);                   /* the snapshot's pass marks are old */
     return 1;
 }

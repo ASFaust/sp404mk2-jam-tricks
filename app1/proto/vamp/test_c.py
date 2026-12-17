@@ -94,6 +94,9 @@ class CVamp:
     def double(self, now):
         lib.host_double()
 
+    def edit(self, now, op, cell, direction=0):
+        return lib.vamp_edit(op, cell, direction, tk(now))
+
     def undo(self, now):
         lib.host_undo()
 

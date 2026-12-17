@@ -54,6 +54,7 @@ void vamp_reset(int flush)
     V->double_done = V->double_asked;
     V->rec_done = V->rec_asked;
     V->undo_done = V->undo_asked;
+    V->edit_done = V->edit_asked;
     V->take_open = 0;
 }
 
@@ -453,6 +454,119 @@ void vamp_double(int32_t now)
     V->bare = 0;
 }
 
+/* --- sequence edit: MOVE, DELETE, DUPLICATE, REVERSE a part of the chain --- */
+
+void vamp_resync(int32_t now)
+{
+    int c = vamp_pass(now);
+    for (int i = 0; i < V->n; i++) {
+        struct vnote *x = &V->notes[i];
+        x->done = due(c, x) < now ? c : c - 1;  /* due ones count as played, the rest still comes */
+        x->by = LONG_AGO;
+    }
+    V->held_n = 0;                      /* they point at notes that may have moved */
+}
+
+/* Part `from` becomes part `to`; those between move up or down by one. */
+static void renumber(int from, int to)
+{
+    int lo = mini(from, to), hi = maxi(from, to), up = to > from ? -1 : 1;
+    uint8_t letter = V->letters[from];
+    for (int i = 0; i < V->n; i++) {
+        int c = V->notes[i].cell;
+        if (c == from)
+            V->notes[i].cell = (uint8_t)to;
+        else if (c >= lo && c <= hi)
+            V->notes[i].cell = (uint8_t)(c + up);
+    }
+    if (to > from)
+        for (int i = from; i < to; i++)
+            V->letters[i] = V->letters[i + 1];
+    else
+        for (int i = from; i > to; i--)
+            V->letters[i] = V->letters[i - 1];
+    V->letters[to] = letter;
+}
+
+static int count_cell(int cell)
+{
+    int k = 0;
+    for (int i = 0; i < V->n; i++)
+        k += V->notes[i].cell == cell;
+    return k;
+}
+
+int vamp_edit(int op, int cell, int dir, int32_t now)
+{
+    int cells = V->cells;
+    if (!cells || cell < 0 || cell >= cells)
+        return 0;
+    int c = vamp_pass(now), playing = cell_of(c);
+    if (op == EDIT_MOVE) {
+        int to = cell + (dir < 0 ? -1 : 1);
+        if (to < 0 || to >= cells)
+            return 0;
+        vamp_undo_save();
+        renumber(cell, to);
+        /* the part that plays goes on playing, wherever it went */
+        playing = playing == cell ? to : playing == to ? cell : playing;
+    } else if (op == EDIT_DELETE) {
+        if (cells == 1)
+            return 0;
+        vamp_undo_save();
+        for (int i = V->n - 1; i >= 0; i--)
+            if (V->notes[i].cell == cell)
+                note_remove(i);
+        renumber(cell, cells - 1);      /* to the end, then drop it */
+        V->cells = --cells;
+        if (playing > cell)
+            playing--;
+        else if (playing == cell)       /* the next part takes over from here */
+            playing = cell < cells ? cell : 0;
+    } else if (op == EDIT_DUPLICATE) {
+        int k = count_cell(cell);
+        if (cells == MAX_CELLS || V->n + k > MAX_NOTES)
+            return 0;
+        vamp_undo_save();
+        int n = V->n;
+        for (int i = 0; i < n; i++)
+            if (V->notes[i].cell == cell) {
+                V->notes[V->n] = V->notes[i];
+                V->notes[V->n].cell = (uint8_t)cells;   /* at the end for now */
+                V->n++;
+            }
+        V->letters[cells] = V->letters[cell];
+        V->cells = ++cells;
+        renumber(cells - 1, cell + 1);
+        if (playing > cell)
+            playing++;
+    } else if (op == EDIT_REVERSE) {
+        vamp_undo_save();
+        for (int i = 0; i < V->n; i++) {  /* mirrored on the grid: the last step becomes the first */
+            struct vnote *x = &V->notes[i];
+            if (x->cell != cell)
+                continue;
+            int steps = V->beats * V->parts * x->finer;
+            float step = (float)V->length / (float)steps;
+            int k = iround((float)x->raw / step);
+            int32_t off = x->raw - iround((float)k * step);    /* the player's timing stays */
+            k = (steps - x->finer - k) % steps;
+            if (k < 0)
+                k += steps;
+            x->raw = iround((float)k * step) + off;
+            x->pos = snap(x->raw, x->finer);
+        }
+        rename_cell(cell);
+    } else {
+        return 0;
+    }
+    V->first = c - playing;
+    V->bare = 0;
+    V->take_open = 0;
+    vamp_resync(now);
+    return 1;
+}
+
 /* --- ONCE: [the riff and its end pause] [one bar of silence] [A] [A] ... --- */
 
 int32_t vamp_starts_in(int32_t now)
@@ -551,6 +665,10 @@ void vamp_tick_engine(int32_t now)
     while (V->double_done != V->double_asked) {
         V->double_done++;
         vamp_double(now);
+    }
+    if (V->edit_done != V->edit_asked) {
+        V->edit_done = V->edit_asked;
+        vamp_edit(V->edit_op, V->edit_cell, V->edit_dir, now);
     }
     while (V->undo_done != V->undo_asked) {
         V->undo_done++;

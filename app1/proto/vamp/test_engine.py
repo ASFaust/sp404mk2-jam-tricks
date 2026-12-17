@@ -31,7 +31,7 @@ def run(script, passes=16, jitter=0.012, seed=0, chords=False):
         while todo and now >= zero + todo[0][0] * length - 0.08:
             k, what = todo.pop(0)
             start = zero + k * length
-            ahead += [(start + length / 2, what)] if isinstance(what, str) else [
+            ahead += [(start + length / 2, what)] if isinstance(what, (str, tuple)) else [
                 (start + p * length / L + rng.gauss(0, jitter), q) for p, q in what]
             ahead.sort(key=lambda x: x[0])
         while ahead and ahead[0][0] <= now:
@@ -40,6 +40,8 @@ def run(script, passes=16, jitter=0.012, seed=0, chords=False):
                 v.double(now)
             elif q == "rec":
                 v.set_recording(not v.recording)
+            elif isinstance(q, tuple):      # ("edit", op, part, direction)
+                v.edit(now, *q[1:])
             elif q == "undo":
                 v.undo(now)
             elif q == "del":
