@@ -27,32 +27,36 @@ void vamp_send(int on, int pad, int note, int vel) { cb(on, pad, note, vel); }
 void host_init(void (*f)(int, int, int, int)) { cb = f; vamp_defaults(); vamp_reset(0); vamp_undo_clear(); }
 void host_chords(int on) { V->chords = on; }
 int host_get(int what) {
-    switch (what) { case 0: return V->cells; case 1: return V->length; case 2: return V->t0;
-    case 3: return V->beats; case 4: return V->first; case 5: return V->n; case 6: return V->recording;
+    switch (what) { case 0: return T->cells; case 1: return V->length; case 2: return V->t0;
+    case 3: return V->beats; case 4: return T->first; case 5: return T->n; case 6: return V->recording;
     case 7: return V->found_ready; case 8: return V->found.length; case 9: return V->found.one;
-    case 10: return V->found.beats; case 11: return V->found.n; case 12: return V->parts; default: return V->letters[what - 100]; } }
+    case 10: return V->found.beats; case 11: return V->found.n; case 12: return V->parts; default: return T->letters[what - 100]; } }
 void host_set(int once, int meter, int quant) { V->want_once = once; V->want_meter = meter; V->want_quant = quant; }
 void host_rec(void) { V->rec_asked++; }
 void host_swing(int s) { V->want_swing = s; }
 void host_double(void) { V->double_asked++; }
 void host_undo(void) { V->undo_asked++; }
 void host_clear(void) { V->cmd_clear = 1; }
+void host_clear_all(void) { V->cmd_clear = 2; }
+void host_track(int k) { V->want_track = k; }
+void host_mute(int bits) { V->muted = bits; }
+int host_track_n(int k) { return V->tracks[k].n; }
 int host_undo_n(void) { return V->undo_n; }
 /* n notes in one cell, saved k times: the journal keeps what fits, and gives back the newest first */
 int host_stress(int n, int k) {
-    V->cells = 1; V->length = 24000; V->t0 = 0; V->first = 0; V->beats = 4; V->parts = 1; V->quant = 0; V->swing = 50;
+    T->cells = 1; V->length = 24000; V->t0 = 0; T->first = 0; V->beats = 4; V->parts = 1; V->quant = 0; V->swing = 50;
     for (int s = 0; s < k; s++) {
-        V->n = n;
-        for (int i = 0; i < n; i++) { V->notes[i].pos = V->notes[i].raw = s * 1000 + i; V->notes[i].finer = 1; V->notes[i].note = 1; V->notes[i].cell = 0; }
+        T->n = n;
+        for (int i = 0; i < n; i++) { T->notes[i].pos = T->notes[i].raw = s * 1000 + i; T->notes[i].finer = 1; T->notes[i].note = 1; T->notes[i].cell = 0; }
         vamp_undo_save();
     }
     int got = 0;
     for (int s = k - 1; vamp_undo(0); s--, got++)
-        if (V->n != n || V->notes[0].pos != s * 1000 || V->notes[n - 1].pos != s * 1000 + n - 1) return -1 - got;
+        if (T->n != n || T->notes[0].pos != s * 1000 || T->notes[n - 1].pos != s * 1000 + n - 1) return -1 - got;
     return got;
 }
 void host_unfound(void) { V->found_ready = 0; }
-int host_sum(void) { int s = 0; for (int i = 0; i < V->n; i++) s += (V->notes[i].pos + 7 * V->notes[i].note) * (1 + V->notes[i].cell); return s; }
+int host_sum(void) { int s = 0; for (int i = 0; i < T->n; i++) s += (T->notes[i].pos + 7 * T->notes[i].note) * (1 + T->notes[i].cell); return s; }
 int host_size(void) { return sizeof(struct vamp); }
 """
 tmp = tempfile.mkdtemp()
@@ -102,6 +106,15 @@ class CVamp:
 
     def clear(self, now):
         lib.host_clear()
+
+    def clear_all(self, now):
+        lib.host_clear_all()
+
+    def track(self, now, k):
+        lib.host_track(k)
+
+    def mute(self, now, bits):
+        lib.host_mute(bits)
 
     def set_meter(self, meter):
         self.meter = meter

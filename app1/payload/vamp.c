@@ -174,7 +174,7 @@ static const char *undo(void)
     return "VAMP: UNDO";
 }
 
-/* DEL, COPY, REC and undo, the same on our page and on the chromatic page */
+/* DEL, COPY, REC and undo, the same on our page and on the chromatic page; SHIFT + DEL on ours */
 static const char *command(int key)
 {
     if (Key_IsHeld(KEY_SHIFT))
@@ -182,12 +182,12 @@ static const char *command(int key)
     switch (key) {
     case KEY_DEL:
         V->cmd_clear = 1;
-        return "VAMP: CLEARED";
+        return "VAMP: TRACK CLEARED";
     case KEY_COPY:
-        if (!V->cells)
+        if (!V->looping)
             return "VAMP: NO LOOP YET";
         V->double_asked++;
-        return 2 * V->cells > MAX_CELLS || 2 * V->n > MAX_NOTES ? "VAMP: LOOP IS FULL" : "VAMP: LOOP x2";
+        return 2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES ? "VAMP: LOOP IS FULL" : "VAMP: LOOP x2";
     case KEY_REC:                       /* without a loop too: off = practice, nothing starts one */
         V->rec_asked++;
         return V->recording ? "VAMP: REC OFF" : "VAMP: REC ON";
@@ -277,7 +277,7 @@ static void vamp_tick(int ms)
     /* Draw only when something changed: the loop's parts, the pass, 1/64 of it, the settings. */
     if (!vamp_ready || V->cmd_start)
         return;
-    int cells = V->cells;               /* the loop may have gone (DEL, undo) or shrunk */
+    int cells = V->looping ? T->cells : 0;      /* the loop may have gone (DEL, undo) or shrunk */
     if (!cells)
         V->sel_on = V->menu = 0;
     else if (V->sel >= cells)
@@ -286,14 +286,17 @@ static void vamp_tick(int ms)
     uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
     sum = sum * 31 + V->want_swing * 2u + (Key_IsHeld(KEY_SHIFT) != 0);     /* SHIFT: the second page */
     sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
-    if (V->cells) {
+    sum = sum * 31 + V->track * 64u + V->muted;
+    for (int k = 0; k < TRACKS; k++)
+        sum = sum * 2 + (V->tracks[k].n != 0);
+    if (cells) {
         int pass = vamp_pass(now);
         sum = sum * 31 + (uint32_t)(now - V->t0 - pass * V->length) / (uint32_t)(V->length / 64 + 1);
         sum = sum * 31 + (uint32_t)pass;
         sum = sum * 31 + (uint32_t)V->length;
-        sum = sum * 31 + (uint32_t)V->cells * 4 + V->recording * 2u + V->full;
-        for (int i = 0; i < V->cells; i++)
-            sum = sum * 31 + V->letters[i];
+        sum = sum * 31 + (uint32_t)T->cells * 4 + V->recording * 2u + T->full;
+        for (int i = 0; i < T->cells; i++)
+            sum = sum * 31 + T->letters[i];
     } else {
         sum = sum * 31 + V->recording;
         if (V->heard_n) {
@@ -334,9 +337,9 @@ static char *put_int(char *p, uint32_t v)
 static int knob_used(int knob)
 {
     if (knob == 1)
-        return !V->cells;
+        return !V->looping;
     if (knob == 2)
-        return V->cells ? V->bare : V->want_once;
+        return V->looping ? V->bare : V->want_once;
     return knob == 3;
 }
 
@@ -371,7 +374,7 @@ static void draw_settings(cpage_ctx *ctx)
 static void draw_loop(cpage_ctx *ctx, int cells)
 {
     int32_t now = V->clock;
-    int pass = vamp_pass(now), cell = (pass - V->first) % cells;
+    int pass = vamp_pass(now), cell = (pass - T->first) % cells;
     if (cell < 0)
         cell += cells;
     int big = cells <= 4, row_n = cells > 8 ? 8 : cells;
@@ -379,7 +382,7 @@ static void draw_loop(cpage_ctx *ctx, int cells)
     int x0 = (GFX_W - row_n * w) / 2, y0 = big ? 22 : cells > 8 ? 17 : 26;
     gfx_font(ctx, big ? FONT_L1 : FONT_BB1);
     for (int i = 0; i < cells; i++) {   /* the parts; the one that plays is underlined */
-        char letter[2] = {(char)('A' + V->letters[i]), 0};
+        char letter[2] = {(char)('A' + T->letters[i]), 0};
         int cx = x0 + i % 8 * w + w / 2, y = y0 + i / 8 * 18;
         int boxed = V->sel_on && i == V->sel;
         if (boxed) {                    /* the selected part, inverted */
@@ -449,9 +452,9 @@ static void draw_menu(cpage_ctx *ctx)
     }
 }
 
-static int playing_part(void)
+static int playing_part(int cells)
 {
-    int cells = V->cells, cell = (vamp_pass(V->clock) - V->first) % cells;
+    int cell = (vamp_pass(V->clock) - T->first) % cells;
     return cell < 0 ? cell + cells : cell;
 }
 
@@ -470,19 +473,19 @@ static int post_edit(int op, int dir)
 
 static int notes_in(int cell)
 {
-    int k = 0, n = V->n;
+    int k = 0, n = T->n;
     for (int i = 0; i < n; i++)
-        k += V->notes[i].cell == cell;
+        k += T->notes[i].cell == cell;
     return k;
 }
 
 static void edit_wheel(int dir)
 {
-    int cells = V->cells;
+    int cells = T->cells;
     if (!V->sel_on) {
         V->sel_on = 1;
         V->menu = MENU_NONE;
-        V->sel = (uint8_t)playing_part();
+        V->sel = (uint8_t)(cells ? playing_part(cells) : 0);
     } else if (V->menu == MENU_OPEN) {
         int i = V->item + dir;
         V->item = (uint8_t)(i < 0 ? 0 : i >= MENU_N ? MENU_N - 1 : i);
@@ -499,7 +502,7 @@ static void edit_wheel(int dir)
 
 static void edit_press(void)
 {
-    int cells = V->cells;
+    int cells = T->cells;
     if (!V->sel_on) {
         edit_wheel(0);
         return;
@@ -515,7 +518,7 @@ static void edit_press(void)
         V->menu = MENU_NONE;
         if (V->item == 1 && cells == 1)
             Popup_Show("THE ONLY PART: DEL", POPUP_MS);
-        else if (V->item == 2 && (cells >= MAX_CELLS || V->n + notes_in(V->sel) > MAX_NOTES))
+        else if (V->item == 2 && (cells >= MAX_CELLS || T->n + notes_in(V->sel) > MAX_NOTES))
             Popup_Show("LOOP IS FULL", POPUP_MS);
         else if (post_edit(V->item == 1 ? EDIT_DELETE : V->item == 2 ? EDIT_DUPLICATE : EDIT_REVERSE, 0)) {
             if (V->item == 1 && V->sel == cells - 1)
@@ -540,6 +543,42 @@ static int edit_exit(void)
     return 1;
 }
 
+/* ---- tracks: SHIFT + BANK A..E selects one; on the selected one it mutes or unmutes it ---- */
+
+static const char *track_key(int k)
+{
+    if (k != V->track || V->want_track != V->track) {
+        V->want_track = (uint8_t)k;
+        V->sel_on = V->menu = 0;
+        return k == 0 ? "VAMP: TRACK A" : k == 1 ? "VAMP: TRACK B" : k == 2 ? "VAMP: TRACK C"
+             : k == 3 ? "VAMP: TRACK D" : "VAMP: TRACK E";
+    }
+    V->muted ^= (uint8_t)(1u << k);
+    return V->muted >> k & 1 ? "VAMP: TRACK MUTED" : "VAMP: TRACK ON";
+}
+
+/* Bottom middle: the five tracks, small. The selected one inverted, empty ones a dot, muted ones struck. */
+static void draw_tracks(cpage_ctx *ctx)
+{
+    gfx_font(ctx, FONT_3X5);
+    for (int k = 0; k < TRACKS; k++) {
+        int x = 45 + 8 * k, sel = k == V->track, used = V->tracks[k].n != 0;
+        if (sel) {
+            gfx_fill(ctx, x - 1, 57, x + 4, 63);
+            gfx_color(ctx, GFX_OFF);
+        }
+        if (used || sel) {
+            char name[2] = {(char)('A' + k), 0};
+            gfx_text(ctx, x, 58, name);
+            if (V->muted >> k & 1)
+                gfx_line(ctx, x - 1, 60, x + 4, 60);
+        } else {
+            gfx_fill(ctx, x + 1, 61, x + 2, 62);
+        }
+        gfx_color(ctx, GFX_ON);
+    }
+}
+
 static void vamp_draw(cpage_ctx *ctx)
 {
     int t = splash_ms();
@@ -550,19 +589,25 @@ static void vamp_draw(cpage_ctx *ctx)
     if (vamp_ready && !V->cmd_start) {
         draw_settings(ctx);
         /* read once: SMPL_TASK may clear the loop while we draw */
-        int cells = V->cells;
+        int cells = V->looping ? T->cells : 0;
         if (cells) {
             char buf[16], *p = put_int(buf, ((uint32_t)(60 * TK_PER_S) * (uint32_t)V->beats
                                              + (uint32_t)V->length / 2) / (uint32_t)V->length);
             p = put(p, " BPM");
             *p = 0;
-            draw_loop(ctx, cells);
+            if (T->n || cells > 1)
+                draw_loop(ctx, cells);
+            else {                      /* an empty track: what is played goes in */
+                gfx_font(ctx, FONT_BB1);
+                gfx_text_centred(ctx, GFX_W / 2, 25, "PLAY INTO IT");
+            }
             gfx_font(ctx, FONT_3X5);
             gfx_text(ctx, 0, 58, buf);
             if (V->sel_on && V->menu == MENU_MOVING)
                 gfx_text_right(ctx, GFX_W - 1, 58, "< MOVE >");
             else if (!V->recording)
                 gfx_text_right(ctx, GFX_W - 1, 58, "REC OFF");
+            draw_tracks(ctx);
             if (V->sel_on && V->menu == MENU_OPEN)
                 draw_menu(ctx);
         } else {
@@ -685,7 +730,7 @@ static int vamp_key_down(int key)
     }
     if (sample_row_key(1, key))
         return 1;
-    if (V->cells && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
+    if (vamp_ready && !V->cmd_start && V->looping && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
             V->wheel_keys = 1;
             edit_wheel(key == KEY_WHEEL_UP ? 1 : -1);
@@ -696,8 +741,14 @@ static int vamp_key_down(int key)
             return 1;
         }
     }
-    if (Key_IsHeld(KEY_SHIFT)) {        /* SHIFT + BANK will select the track */
+    if (Key_IsHeld(KEY_SHIFT)) {
         const char *text = command(key);
+        if (key >= KEY_BANK_A && key <= KEY_BANK_E)
+            text = track_key(key - KEY_BANK_A);
+        else if (key == KEY_DEL) {      /* all tracks, and the tempo */
+            V->cmd_clear = 2;
+            text = "VAMP: ALL CLEARED";
+        }
         if (text)
             Popup_Show(text + 6, POPUP_MS);     /* without "VAMP: " on its own page */
         return 1;
@@ -707,7 +758,7 @@ static int vamp_key_down(int key)
         return 1;
     }
     command(key);
-    if (key == KEY_COPY && V->cells && (2 * V->cells > MAX_CELLS || 2 * V->n > MAX_NOTES))
+    if (key == KEY_COPY && V->looping && (2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES))
         Popup_Show("LOOP IS FULL", POPUP_MS);
     if (key == KEY_REC_SETTING && vamp_ready) {
         V->chords = !V->chords;
@@ -723,7 +774,7 @@ static int vamp_key_down(int key)
 /* The wheel as an encoder message, in case it doesn't come as keys on our page (not known yet) */
 static int vamp_encoder(int index, int delta)
 {
-    if (index != 0 || V->wheel_keys || !vamp_ready || !V->cells || Key_IsHeld(KEY_SHIFT)
+    if (index != 0 || V->wheel_keys || !vamp_ready || !V->looping || Key_IsHeld(KEY_SHIFT)
             || Page_HasEfxEdit(cpage_object()))
         return 0;
     edit_wheel(delta > 0 ? 1 : -1);

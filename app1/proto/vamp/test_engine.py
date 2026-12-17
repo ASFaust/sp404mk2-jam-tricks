@@ -40,8 +40,8 @@ def run(script, passes=16, jitter=0.012, seed=0, chords=False):
                 v.double(now)
             elif q == "rec":
                 v.set_recording(not v.recording)
-            elif isinstance(q, tuple):      # ("edit", op, part, direction)
-                v.edit(now, *q[1:])
+            elif isinstance(q, tuple):      # (method of the C engine, its arguments), e.g. ("edit", op, part, dir)
+                getattr(v, q[0])(now, *q[1:])
             elif q == "undo":
                 v.undo(now)
             elif q == "del":

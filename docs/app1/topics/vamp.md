@@ -5,6 +5,9 @@ Riff Catcher, Ostinato, Riff Loop.
 
 ## Summary
 
+**2026-12-18, overnight, tested on the PC only:** screen saver, undo, swing, the sample mode row, sequence edit and
+tracks; see "Next".
+
 **State (2026-12-17): the looper runs on the PC (steps 1-2). Its first version for the SP works on the
 device: beats or riffs, the screen, knobs, ONCE, effects and PITCH/SPEED were all used while jamming. Practice
 (REC off on an empty track) is built but only tested on the PC. What comes next: "Next" below.**
@@ -60,7 +63,7 @@ the last column.
 | Effect buttons | Effect off: turns it on and opens its page. On: opens its page. On its page: turns it off | yes | |
 | SHIFT + CTRL knobs | Second page of settings: SWING on CTRL 1 (built) | yes | |
 | SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
-| SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); BANK alone stays the bank | later version | |
+| SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); on the selected one: mute. Built, see "Tracks" | yes | |
 | VALUE wheel, VALUE press | Sequence edit: select a part, its menu (built, see "Sequence edit") | yes | |
 | SHIFT + VALUE wheel | Loop one beat longer / shorter | not in the first version | |
 | Screen | The chain (A A B B) of the selected track | yes | last line |
@@ -174,8 +177,8 @@ Gaps, with proposals:
 4 beats, put a bassline on, off you go." Not built yet, in no fixed order:
 
 - ~~**Undo**~~ (SHIFT + PATTERN SELECT). Built (2026-12-18), tested on the PC only, see "Undo" below.
-- **Tracks** (SHIFT + BANK). Complicated too. Includes the open case of a new empty track while something already
-  sets the BPM (see "The looper on the SP").
+- ~~**Tracks**~~ (SHIFT + BANK). Built (2026-12-18) with a **proposal** for the open case of a new empty track while
+  something already sets the BPM, tested on the PC only: see "Tracks" below.
 - ~~**The screen saver fights with Vamp.**~~ Built (2026-12-18), not tested on the device: whenever the page shows
   something new (the loop's position, a hit while listening) it calls `cpage_user_activity()`, as the tuner does
   ([custom-pages.md](custom-pages.md), "Screen saver"). So the saver never starts while a loop plays, and starts as
@@ -190,6 +193,29 @@ Gaps, with proposals:
 - Decided against: unlocking PITCH on the pitch/speed panel in chromatic mode. Roland locks that knob there (stock
   behaviour, checked on the device), and with `chrom-voices` PITCH is added to every chromatic note, so the knob
   would transpose live. Left as Roland has it.
+
+### Tracks
+
+Five tracks, A-E (UX question 8). Everything below that the doc left open is a **proposal**, easy to change:
+
+- **SHIFT + BANK A-E** selects a track (pop-up TRACK B). SHIFT + BANK of the selected track mutes or unmutes it
+  (TRACK MUTED / TRACK ON); a muted track keeps its place in time and takes what is played into it.
+- **The open case: an empty track while a tempo exists.** Proposal: it is already a loop of one part on the grid of
+  the first loop, and what is played goes in at once, as over any loop (rule 2). Nothing is guessed: no recognition,
+  ONCE and METER don't apply. For a longer track, x2 first (an empty part doubles too), or play and x2 later. The
+  screen says PLAY INTO IT. The alternative, recognizing the riff with the tempo known, is still open.
+- All tracks share the tempo, the part length and the grid of the first loop; each has its own chain, so x2 and the
+  sequence edit work on the selected track and tracks can differ in length (1 to 16 parts each).
+- **DEL** clears the selected track. If no other track has notes, Vamp listens afresh. **SHIFT + DEL** clears all of
+  them and the tempo. Undo brings back either, SHIFT + DEL's tracks with one press, and selects the track it
+  restored.
+- REC, QUANT and SWING act on all tracks; what is played goes into the selected one. A note played along with
+  another track's note counts as new in the selected track.
+- **Screen**: the selected track's chain; at the bottom between BPM and REC OFF the five tracks, small: the selected
+  one inverted, empty ones a dot, muted ones struck through.
+- Not yet: the BANK lights (`0x800D4910`, see "What the firmware offers"), tracks on the chromatic page (SHIFT + BANK
+  there stays Roland's), saving.
+- Memory: a track holds up to 448 notes, so Vamp's state is 108 KB of its 120 KB. Tests: `test_tracks.py`.
 
 ### Sequence edit
 
@@ -207,6 +233,9 @@ On Vamp's page, with a loop. Pictures of these screens: `app1/proto/vamp/preview
 - **EXIT** steps back: the menu, moving, the selection, and only then out of Vamp.
 - The part that plays when an edit comes goes on playing, wherever it moved; if it was deleted, the next one
   goes on from there. Every edit is one step of undo.
+- Review fixes (2026-12-18, an independent read of the diff): after an edit or undo, a note just before or after its
+  own pass is judged in the pass that plays its part (it could play twice or be skipped); undo forgets what was heard
+  since (a ONCE plan could replace the restored loop); a full loop no longer fills the undo journal with copies.
 - How: the panel task hands one edit at a time to SMPL_TASK (`edit_*` in `vamp_state.h`, `vamp_edit` in
   `vamp_engine.c`), which owns the loop. Wheel steps that come while one is still open are dropped.
 - Not checked on the device: which way the wheel turns (`0x40` is taken as right), and that the wheel arrives as

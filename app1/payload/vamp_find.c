@@ -388,7 +388,7 @@ static int guess(const float *heard, int count, int hint, float released, struct
 static void plan_poll(int32_t now)
 {
     uint32_t asked = V->plan_asked;
-    int n = V->heard_n, cells = V->cells;
+    int n = V->heard_n, cells = V->looping;
     if (V->plan_for == asked || !n || (cells ? !V->bare : !V->once))
         return;
     float t[MAX_HIST];
@@ -428,7 +428,7 @@ void vamp_find_poll(int32_t now)
     }
     uint32_t count = V->heard_count;
     int n = V->heard_n;
-    if (V->cells || V->found_ready || count == V->looked_at || n < 2)
+    if (V->looping || V->found_ready || count == V->looked_at || n < 2)
         return;
     for (int i = 0; i < n; i++)
         V->copy[i] = V->heard[i];

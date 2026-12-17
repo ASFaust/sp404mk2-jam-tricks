@@ -22,6 +22,7 @@
 #define MAX_HIST 128                    /* played before the loop starts */
 #define MAX_OFFS 48
 #define MAX_HELD 16
+#define TRACKS 5                        /* SHIFT + BANK A..E */
 #define PLAIN 0xFF                      /* `note` of an ordinary pad; else chromatic note byte, 7 bits */
 #define UNDO_BYTES (48 * 1024)          /* vamp_undo.c's journal */
 #define TAKE_ANY 0x7FFFFFFF             /* take_cycle: the open take takes every note */
@@ -34,6 +35,17 @@ struct vnote {                          /* a note of the loop */
     int32_t by;                         /* last pass in which the player played it */
     uint8_t pad, note, vel;
     uint8_t cell : 5, finer : 2;        /* finer: this many times the riff's grid */
+};
+
+/* A track: its chain of parts and their notes. While looping every track has at least one part;
+   one without notes is empty and takes what is played into it. */
+struct vtrack {
+    volatile int32_t cells;             /* parts in the chain */
+    int32_t n, first;                   /* notes; the pass in which part 0 plays */
+    int32_t usual, tol;                 /* usual and smallest spacing of its steps (take_over) */
+    volatile uint8_t full;
+    uint8_t letters[MAX_CELLS];         /* 0 = A */
+    struct vnote notes[MAX_NOTES];
 };
 
 struct vheard {                         /* a note the player played */
@@ -83,13 +95,15 @@ struct vamp {
     volatile int32_t released;          /* when a pad last came up */
     volatile uint8_t bare;              /* the loop is still just the riff played ONCE */
 
-    /* the loop; cells = 0: still listening */
-    volatile int32_t cells;
-    int32_t n, length, beats, parts, t0, first;
-    int32_t usual, tol, lead, along;
-    volatile uint8_t recording, full;
-    uint8_t letters[MAX_CELLS];         /* 0 = A */
-    struct vnote notes[MAX_NOTES];
+    /* the loop: its tempo and grid, the same for every track; looping 0: still listening */
+    volatile uint8_t looping;
+    int32_t length, beats, parts, t0;   /* length: of one part */
+    int32_t lead, along;
+    volatile uint8_t recording;
+    volatile uint8_t track;             /* the selected one: T */
+    volatile uint8_t want_track;        /* SHIFT + BANK, from the panel task */
+    volatile uint8_t muted;             /* a bit per track; the panel task's */
+    struct vtrack tracks[TRACKS];
     int32_t offs_n, held_n;
     struct { int32_t t; uint8_t pad, note; } offs[MAX_OFFS];    /* note-offs to come */
     struct { int32_t t; int16_t i; uint8_t pad, note; } held[MAX_HELD];   /* new notes still held */
@@ -111,6 +125,8 @@ struct vamp {
     uint8_t undo_buf[UNDO_BYTES];
 };
 
+#define T (&V->tracks[V->track])        /* the selected track */
+
 #ifdef VAMP_HOST
 extern struct vamp vamp_state;
 #define V (&vamp_state)
@@ -131,10 +147,12 @@ int vamp_pass(int32_t now);             /* pass number, also for the display */
 int32_t vamp_snap(int32_t raw, int finer);      /* where a note plays: QUANT and SWING */
 void vamp_resync(int32_t now);          /* after the notes changed: what is due now counts as played */
 int vamp_edit(int op, int cell, int dir, int32_t now);  /* sequence edit; 0: not possible */
+void vamp_track_empty(int k);           /* track k: one part, no notes */
 /* vamp_undo.c; SMPL_TASK */
 void vamp_undo_clear(void);
 void vamp_undo_save(void);              /* before an edit */
 void vamp_undo_take(int32_t t);         /* before a note played into the loop */
+void vamp_undo_join(void);              /* the last two saves are one step of undo */
 int vamp_undo(int32_t now);             /* 0: nothing to undo */
 /* vamp_find.c; panel task */
 void vamp_find_poll(int32_t now);
