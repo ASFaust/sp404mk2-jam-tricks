@@ -53,6 +53,8 @@ void vamp_reset(int flush)
     V->cmd_start = V->cmd_stop = V->cmd_clear = 0;
     V->double_done = V->double_asked;
     V->rec_done = V->rec_asked;
+    V->undo_done = V->undo_asked;
+    V->take_open = 0;
 }
 
 void vamp_defaults(void)
@@ -140,6 +142,8 @@ static int32_t snap(int32_t pos, int finer)
 /* start: LONG_AGO, or when beat 1 of the loop shall come (ONCE) */
 static void take_over(const struct vfound *f, int32_t now, int32_t start)
 {
+    if (!V->cells)
+        vamp_undo_save();               /* undo goes back to listening */
     V->length = f->length;
     V->beats = f->beats;
     V->t0 = f->one;
@@ -321,6 +325,7 @@ static void over_loop(int32_t t, int pad, int note, int vel)
         return;
     }
 
+    vamp_undo_take(t);
     int c = c0;
     int32_t pos, raw;
     int finer;
@@ -423,6 +428,7 @@ void vamp_double(int32_t now)
         V->full = 1;
         return;
     }
+    vamp_undo_save();
     int c = vamp_pass(now), n = V->n, cells = V->cells;
     V->first = c - cell_of(c);          /* the pass that plays stays in the first half */
     for (int i = 0; i < n; i++) {
@@ -515,12 +521,16 @@ void vamp_tick_engine(int32_t now)
             off_remove(i);
             vamp_send(0, pad, note, 0);
         }
-    if (V->cmd_clear)
+    if (V->cmd_clear) {
+        if (V->cells)
+            vamp_undo_save();           /* undo brings it back */
         vamp_reset(1);
+    }
     settings();
     while (V->rec_done != V->rec_asked) {
         V->rec_done++;
         V->recording = !V->recording;
+        V->take_open = 0;
         if (V->cells)
             V->along = LONG_AGO;        /* don't wait for someone who solos */
         else
@@ -530,6 +540,10 @@ void vamp_tick_engine(int32_t now)
         V->double_done++;
         vamp_double(now);
     }
+    while (V->undo_done != V->undo_asked) {
+        V->undo_done++;
+        vamp_undo(now);
+    }
     if (!V->cells && V->found_ready && V->once)
         V->found_ready = 0;
     if (!V->cells && V->found_ready) {
@@ -537,9 +551,12 @@ void vamp_tick_engine(int32_t now)
         int from = V->heard_n - (int)newer;
         take_over(&V->found, now, LONG_AGO);
         V->found_ready = 0;
+        V->take_open = 1;               /* these belong to the take-over: one undo for both */
+        V->take_cycle = TAKE_ANY;
         if (from >= 0)                  /* played while the recognizer was busy */
             for (int i = from; i < V->heard_n; i++)
                 over_loop(V->heard[i].t, V->heard[i].pad, V->heard[i].note, V->heard[i].vel);
+        V->take_open = 0;
     }
     if (!V->cells && V->once)
         wait_for_end(now);

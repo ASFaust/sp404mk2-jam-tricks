@@ -40,6 +40,10 @@ def run(script, passes=16, jitter=0.012, seed=0, chords=False):
                 v.double(now)
             elif q == "rec":
                 v.set_recording(not v.recording)
+            elif q == "undo":
+                v.undo(now)
+            elif q == "del":
+                v.clear(now)
             else:
                 v.note(now, True, q)
                 offs.append((now + 0.1, q))

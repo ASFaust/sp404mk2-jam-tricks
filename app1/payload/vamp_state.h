@@ -23,6 +23,8 @@
 #define MAX_OFFS 48
 #define MAX_HELD 16
 #define PLAIN 0xFF                      /* `note` of an ordinary pad; else chromatic note byte, 7 bits */
+#define UNDO_BYTES (48 * 1024)          /* vamp_undo.c's journal */
+#define TAKE_ANY 0x7FFFFFFF             /* take_cycle: the open take takes every note */
 
 struct vnote {                          /* a note of the loop */
     int32_t pos, dur;                   /* pos: raw, pulled to the grid by the quantize strength */
@@ -58,8 +60,8 @@ struct vsearch {                        /* the panel task's search for that, don
 struct vamp {
     volatile int32_t clock;
     volatile uint8_t cmd_start, cmd_stop, cmd_clear;
-    volatile uint8_t double_asked, rec_asked;       /* presses so far, written by the panel task */
-    uint8_t double_done, rec_done;                  /* and how many of them are dealt with */
+    volatile uint8_t double_asked, rec_asked, undo_asked;  /* presses so far, written by the panel task */
+    uint8_t double_done, rec_done, undo_done;       /* and how many of them are dealt with */
 
     /* settings; kept when the loop is cleared. want_*: from the knobs, the others in use */
     volatile uint8_t want_once, want_meter, want_quant, chords;
@@ -90,6 +92,13 @@ struct vamp {
     struct { int32_t t; int16_t i; uint8_t pad, note; } held[MAX_HELD];   /* new notes still held */
 
     struct vheard copy[MAX_HIST];       /* vamp_find_poll's working copy */
+
+    /* undo (vamp_undo.c): a ring of snapshots of the loop */
+    volatile uint32_t undo_n;           /* entries; read by the panel task for its pop-up */
+    uint32_t undo_head, undo_used;      /* the oldest entry's start; bytes in use */
+    int32_t take_cycle;                 /* the cycle of the loop the open take belongs to */
+    uint8_t take_open;                  /* notes played now join the last snapshot's take */
+    uint8_t undo_buf[UNDO_BYTES];
 };
 
 #ifdef VAMP_HOST
@@ -109,6 +118,11 @@ void vamp_tick_engine(int32_t now);
 void vamp_defaults(void);               /* the settings at power-on */
 int32_t vamp_starts_in(int32_t now);    /* ONCE: time until the planned loop starts */
 int vamp_pass(int32_t now);             /* pass number, also for the display */
+/* vamp_undo.c; SMPL_TASK */
+void vamp_undo_clear(void);
+void vamp_undo_save(void);              /* before an edit */
+void vamp_undo_take(int32_t t);         /* before a note played into the loop */
+int vamp_undo(int32_t now);             /* 0: nothing to undo */
 /* vamp_find.c; panel task */
 void vamp_find_poll(int32_t now);
 /* supplied by vamp.c (by the test on the PC) */

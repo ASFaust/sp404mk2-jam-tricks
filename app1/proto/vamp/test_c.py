@@ -24,7 +24,7 @@ HOST = r"""
 struct vamp vamp_state;
 static void (*cb)(int, int, int, int);
 void vamp_send(int on, int pad, int note, int vel) { cb(on, pad, note, vel); }
-void host_init(void (*f)(int, int, int, int)) { cb = f; vamp_defaults(); vamp_reset(0); }
+void host_init(void (*f)(int, int, int, int)) { cb = f; vamp_defaults(); vamp_reset(0); vamp_undo_clear(); }
 void host_chords(int on) { V->chords = on; }
 int host_get(int what) {
     switch (what) { case 0: return V->cells; case 1: return V->length; case 2: return V->t0;
@@ -34,6 +34,22 @@ int host_get(int what) {
 void host_set(int once, int meter, int quant) { V->want_once = once; V->want_meter = meter; V->want_quant = quant; }
 void host_rec(void) { V->rec_asked++; }
 void host_double(void) { V->double_asked++; }
+void host_undo(void) { V->undo_asked++; }
+void host_clear(void) { V->cmd_clear = 1; }
+int host_undo_n(void) { return V->undo_n; }
+/* n notes in one cell, saved k times: the journal keeps what fits, and gives back the newest first */
+int host_stress(int n, int k) {
+    V->cells = 1; V->length = 24000; V->t0 = 0; V->first = 0;
+    for (int s = 0; s < k; s++) {
+        V->n = n;
+        for (int i = 0; i < n; i++) { V->notes[i].pos = s * 1000 + i; V->notes[i].note = 1; V->notes[i].cell = 0; }
+        vamp_undo_save();
+    }
+    int got = 0;
+    for (int s = k - 1; vamp_undo(0); s--, got++)
+        if (V->n != n || V->notes[0].pos != s * 1000 || V->notes[n - 1].pos != s * 1000 + n - 1) return -1 - got;
+    return got;
+}
 void host_unfound(void) { V->found_ready = 0; }
 int host_sum(void) { int s = 0; for (int i = 0; i < V->n; i++) s += (V->notes[i].pos + 7 * V->notes[i].note) * (1 + V->notes[i].cell); return s; }
 int host_size(void) { return sizeof(struct vamp); }
@@ -44,7 +60,7 @@ with open(os.path.join(tmp, "host.c"), "w") as f:
 subprocess.run(["gcc", "-O2", "-g", "-Wall", "-Wextra", "-shared", "-fPIC", "-DVAMP_HOST", "-I", PAYLOAD,
                 "-fsanitize=undefined", "-fno-sanitize-recover=all", "-static-libubsan",
                 os.path.join(tmp, "host.c"), os.path.join(PAYLOAD, "vamp_engine.c"),
-                os.path.join(PAYLOAD, "vamp_find.c"), "-o", os.path.join(tmp, "v.so")], check=True)
+                os.path.join(PAYLOAD, "vamp_find.c"), os.path.join(PAYLOAD, "vamp_undo.c"), "-o", os.path.join(tmp, "v.so")], check=True)
 lib = ctypes.CDLL(os.path.join(tmp, "v.so"))
 CB = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int)
 TK = 24000
@@ -76,6 +92,12 @@ class CVamp:
 
     def double(self, now):
         lib.host_double()
+
+    def undo(self, now):
+        lib.host_undo()
+
+    def clear(self, now):
+        lib.host_clear()
 
     def set_meter(self, meter):
         self.meter = meter

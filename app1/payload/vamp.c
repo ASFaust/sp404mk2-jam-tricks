@@ -115,6 +115,7 @@ int hook_smpl_event(void *task, int event)
         if (!vamp_ready)
             vamp_defaults();            /* the settings stay until power-off */
         vamp_reset(vamp_ready != 0);
+        vamp_undo_clear();
         vamp_ready = 1;
     }
     if (V->cmd_stop) {
@@ -163,9 +164,20 @@ void vamp_panel_tick(void)
     vamp_find_poll(V->clock);
 }
 
-/* DEL, COPY and REC, the same on our page and on the chromatic page */
+/* SHIFT + PATTERN SELECT. The engine undoes it; whether there is something left is counted here. */
+static const char *undo(void)
+{
+    if ((uint8_t)(V->undo_asked - V->undo_done) >= V->undo_n)
+        return "VAMP: NOTHING TO UNDO";
+    V->undo_asked++;
+    return "VAMP: UNDO";
+}
+
+/* DEL, COPY, REC and undo, the same on our page and on the chromatic page */
 static const char *command(int key)
 {
+    if (Key_IsHeld(KEY_SHIFT))
+        return key == KEY_PATTERN_SELECT ? undo() : 0;
     switch (key) {
     case KEY_DEL:
         V->cmd_clear = 1;
@@ -185,7 +197,7 @@ static const char *command(int key)
 /* From hook_chrom_on_key (chrom.c); 1 = the key was for us */
 int vamp_chrom_key(int key)
 {
-    if (!vamp_on || !vamp_ready || Key_IsHeld(KEY_SHIFT))
+    if (!vamp_on || !vamp_ready)
         return 0;
     const char *text = command(key);
     if (text)
@@ -510,8 +522,12 @@ static int vamp_key_down(int key)
         V->cmd_stop = 1;
         return 0;                       /* page.c: back */
     }
-    if (Key_IsHeld(KEY_SHIFT))
-        return 1;                       /* SHIFT + BANK will select the track */
+    if (Key_IsHeld(KEY_SHIFT)) {        /* SHIFT + BANK will select the track */
+        const char *text = command(key);
+        if (text)
+            Popup_Show(text + 6, POPUP_MS);     /* without "VAMP: " on its own page */
+        return 1;
+    }
     if (key == KEY_PITCH_SPEED) {       /* Roland's panel, a page of its own; its EXIT comes back here */
         TopScreen_HandleKey(cpage_object(), 1, key);
         return 1;

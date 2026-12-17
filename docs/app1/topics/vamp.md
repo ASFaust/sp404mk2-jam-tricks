@@ -52,7 +52,7 @@ the last column.
 | REC | REC / REHEARSAL: is what you play recorded into the loop? | yes | `r` |
 | DEL | Clear: forget everything and listen from here on | proposed; the user also considered START/END | Enter |
 | COPY | x2 | yes | `x` |
-| SHIFT + PATTERN SELECT | Undo (printed on the device) | yes | none yet |
+| SHIFT + PATTERN SELECT | Undo (printed on the device); built, see "Undo" | yes | none |
 | REC SETTING | SINGLE / CHORD | yes | `c` |
 | CTRL 1 | Riff played ONCE or TWICE | yes (its place: proposed) | `o` |
 | CTRL 2 | Hint: AUTO, 4/4, 3/4 | yes (its place: proposed) | `m` |
@@ -126,7 +126,7 @@ REC off on an empty track is only tested on the PC.
   `tools/spfont.py` reads Roland's fonts from the firmware, for true previews on the PC.
 - EXIT stops and forgets the loop, without a question for now. So does reaching the main screen.
 - Up to 16 passes and 448 notes. A note keeps its velocity.
-- Not yet: undo, the second page of knobs, saving, tracks, the sequencer's tempo.
+- Not yet: the second page of knobs, saving, tracks, the sequencer's tempo. Undo: below, not yet on the device.
 - Tests: `app1/proto/vamp/test_c.py` compares the C code with the Python code (934 of 935 riffs and beats
   give the same loop, one has an extra note) and runs `test_engine.py` on it, ONCE included.
 
@@ -172,8 +172,7 @@ Gaps, with proposals:
 "Already jamming with it, tons of fun and so easy to get a beat started: just mash a few percussion sounds, x2 it to
 4 beats, put a bassline on, off you go." Not built yet, in no fixed order:
 
-- **Undo** (SHIFT + PATTERN SELECT). Every kind of edit must be undoable: x2, notes played in, notes that replaced
-  others (SINGLE), DEL. Complicated: probably a journal of edits, or snapshots of the loop, within the 16 KB.
+- ~~**Undo**~~ (SHIFT + PATTERN SELECT). Built (2026-12-18), tested on the PC only, see "Undo" below.
 - **Tracks** (SHIFT + BANK). Complicated too. Includes the open case of a new empty track while something already
   sets the BPM (see "The looper on the SP").
 - ~~**The screen saver fights with Vamp.**~~ Built (2026-12-18), not tested on the device: whenever the page shows
@@ -189,6 +188,25 @@ Gaps, with proposals:
 - Decided against: unlocking PITCH on the pitch/speed panel in chromatic mode. Roland locks that knob there (stock
   behaviour, checked on the device), and with `chrom-voices` PITCH is added to every chromatic note, so the knob
   would transpose live. Left as Roland has it.
+
+### Undo
+
+SHIFT + PATTERN SELECT, on Vamp's page and on the chromatic page while Vamp runs (there it replaces whatever
+Roland does with that pair). Pop-up UNDO, or NOTHING TO UNDO. `vamp_undo.c`.
+
+- **What one press undoes:** the take-over (back to listening, the riff forgotten), x2, DEL of a loop (it comes
+  back, in time, as if it had played on), and the notes played into the loop, **one cycle of the whole loop at a
+  time**, like the layers of an audio looper. A note that replaced another (SINGLE) comes back with its take. Notes
+  played while the recognizer was busy belong to the take-over.
+- **Not undone:** QUANT (the raw timing is kept anyway), REC on/off, and METER correcting a loop that is still the
+  bare riff played ONCE.
+- **How:** before each edit, a snapshot of the loop (its header and only the notes it has) goes into a ring of
+  48 KB; undo takes the newest. Typical loops need 1-3 KB, so dozens of steps; a full loop (448 notes) 10.8 KB,
+  so 4. When the ring is full, the oldest go. Leaving Vamp forgets them.
+- No redo yet: SHIFT + PATTERN SELECT is "UNDO/REDO" in Roland's patterns, but a single toggle doesn't fit many
+  steps. A proposal: redo on SHIFT + PATTERN EDIT, or none.
+- Tests: `app1/proto/vamp/test_undo.py` (scripted performances on the C code, as `test_engine.py`; and the ring).
+  The payload grew to 256 KB for this (`payload-ram.md`), Vamp's state is 63 KB.
 
 ## UX questions
 
