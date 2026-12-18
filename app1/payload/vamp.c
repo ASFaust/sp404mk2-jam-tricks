@@ -17,6 +17,8 @@
 #define UI_RequestPage ((void (*)(int))IMP(UI_RequestPage))
 #define UI_GetCurrentPage ((int (*)(void))IMP(UI_GetCurrentPage))
 #define Key_IsHeld ((int (*)(int))IMP(Key_IsHeld))
+#define TopScreen_KeyDown ((int (*)(void *, int))IMP(TopScreen_KeyDown))
+#define TopScreen_KeyUp ((int (*)(void *, int))IMP(TopScreen_KeyUp))
 #define Page_HandlePad ((int (*)(void *, int, int, int))IMP(Page_HandlePad))
 #define TopScreen_HandleKey ((int (*)(void *, int, int))IMP(TopScreen_HandleKey))
 #define PickStore_Get ((int (*)(void *, int, int))IMP(PickStore_Get))
@@ -32,6 +34,7 @@
 #define EFX_MFX 0x27B                   /* the effect MFX stands for */
 #define MFX_SHOWN ((volatile int32_t *)IMP(g_efx_mfx_shown))
 #define CURRENT_PAGE (*(volatile uint16_t *)IMP(g_current_page))
+#define POPUP_LEFT (*(volatile int32_t *)(IMP(g_popup) + 8))
 #define REDRAW_FLAGS (*(volatile uint16_t *)IMP(g_redraw_flags))
 #define Popup_Show ((void (*)(const char *, uint32_t))IMP(Popup_Show))      /* copies the text */
 #define PadStore_Get ((int (*)(void *, int, int))IMP(PadStore_Get))
@@ -523,6 +526,18 @@ static void vamp_tick(int ms)
     if (V->popup_at && (uint32_t)(V->clock - V->popup_at) > (uint32_t)TK((POPUP_MS + 100) / 1000.0f)) {
         V->popup_at = 0;                /* the pop-up has gone: draw the page again */
         redraw_all();
+    }
+    int up = POPUP_LEFT > 0;            /* any pop-up, also one a Roland page left behind (RESAMPLE's */
+    if (up != V->popup_up) {            /* "select a pad"): when it goes it blanks the screen (found in */
+        V->popup_up = (uint8_t)up;      /* the emulator, 2026-12-18) */
+        if (!up)
+            redraw_all();
+    }
+    int efx = Page_HasEfxEdit(cpage_object()) != 0;
+    if (efx != V->efx_open) {           /* the effect display came or went: when it goes it leaves */
+        V->efx_open = (uint8_t)efx;     /* the screen blank (found in the emulator, 2026-12-18) */
+        if (!efx)
+            redraw_all();
     }
     int cells = V->looping ? T->cells : 0;      /* the loop may have gone (DEL, undo) or shrunk */
     if (!cells)
@@ -1114,11 +1129,38 @@ static int sample_row_key(int down, int key)
 
 /* Keys that are Roland's as on the top screen, down and up: BUS FX (which bus the effect buttons
    show; SHIFT + BUS FX its page) and REMAIN (+ pad). Its handler takes them, release included. */
-static int roland_key(int down, int key)
+/* hooks.S hook_request_page, from UI_RequestPage(id), the UI task. A Roland page opened from Vamp
+   (START/END, RESAMPLE, ...) that leaves by asking for the top screen comes back to Vamp instead,
+   as the pages that go "back" do (found in the emulator, 2026-12-18). Vamp's own EXIT goes back. */
+int vamp_page_request(int id)
 {
-    if (key != KEY_BUS_FX && key != KEY_REMAIN)
+    if (id == PAGE_TOP && vamp_on && vamp_ready && !V->cmd_start && !V->cmd_stop
+            && cpage_requested() == &vamp_page && !cpage_current()
+            && UI_GetCurrentPage() != PAGE_TOP && UI_GetCurrentPage() != CPAGE_HOST_ID)
+        return CPAGE_HOST_ID;
+    return id;
+}
+
+/* Pass-through (backlog round 5, item 6): a key Vamp doesn't own goes to the top screen's own key
+   handlers, with Vamp's page as the page, as if the top screen showed. Its release goes there only
+   if its press did (Roland's handler toggles BUS FX on any call: on the way up too it toggled back). */
+static int pass_down(int key)
+{
+    if (key < 0 || key >= 96)
+        return 1;
+    V->passed[key >> 5] |= 1u << (key & 31);
+    TopScreen_KeyDown(cpage_object(), key);
+    REDRAW_FLAGS = 0xFFFF;
+    cpage_redraw();
+    return 1;
+}
+
+static int pass_up(int key)
+{
+    if (key < 0 || key >= 96 || !(V->passed[key >> 5] >> (key & 31) & 1))
         return 0;
-    TopScreen_HandleKey(cpage_object(), down, key);
+    V->passed[key >> 5] &= ~(1u << (key & 31));
+    TopScreen_KeyUp(cpage_object(), key);
     REDRAW_FLAGS = 0xFFFF;
     return 1;
 }
@@ -1128,7 +1170,7 @@ static int vamp_key_up(int key)
 {
     if (key == KEY_DEL || (Key_IsHeld(KEY_DEL) && key >= KEY_BANK_A && key <= KEY_BANK_E))
         return 1;
-    return effect_key(0, key) || sample_row_key(0, key) || roland_key(0, key);
+    return effect_key(0, key) || sample_row_key(0, key) || pass_up(key);
 }
 
 /* The VALUE wheel: on an empty track the record mode, else it selects a part (sequence edit) */
@@ -1159,7 +1201,7 @@ static int vamp_key_down(int key)
         V->cmd_stop = 1;
         return 0;                       /* page.c: back */
     }
-    if (sample_row_key(1, key) || roland_key(1, key))
+    if (sample_row_key(1, key))
         return 1;
     if (vamp_ready && !V->cmd_start && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
@@ -1172,16 +1214,18 @@ static int vamp_key_down(int key)
             return 1;
         }
     }
+    if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP || key == KEY_VALUE_PRESS)
+        return 1;                       /* Vamp's, also where it doesn't use them now */
     char buf[24];
     if (Key_IsHeld(KEY_SHIFT) && !Key_IsHeld(KEY_DEL)) {
+        if (key >= KEY_BANK_A && key <= KEY_BANK_E) {
+            show(track_key(key - KEY_BANK_A), 1);
+            return 1;
+        }
         const char *text = command(key, buf);
-        if (key >= KEY_BANK_A && key <= KEY_BANK_E)
-            text = track_key(key - KEY_BANK_A);
+        if (!text)                      /* SHIFT + a key Vamp doesn't use: Roland's */
+            return pass_down(key);
         show(text, 1);
-        return 1;
-    }
-    if (key == KEY_PITCH_SPEED) {       /* Roland's panel, a page of its own; its EXIT comes back here */
-        TopScreen_HandleKey(cpage_object(), 1, key);
         return 1;
     }
     int held_del = Key_IsHeld(KEY_DEL);
@@ -1200,6 +1244,8 @@ static int vamp_key_down(int key)
         TopScreen_HandleKey(cpage_object(), 1, key);
         cpage_redraw();
     }
+    if (!text && key != KEY_REC_SETTING && !(key >= KEY_BANK_A && key <= KEY_BANK_E))
+        return pass_down(key);          /* not Vamp's: as on the top screen */
     return 1;
 }
 

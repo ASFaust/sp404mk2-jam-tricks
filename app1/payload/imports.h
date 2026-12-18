@@ -21,6 +21,8 @@
     X(vt_XPage,                     0x80223AE8) /* slot 0; header (offset, RTTI) 8 bytes before */ \
     X(Page93_Handle,                0x80064751) \
     X(UI_RequestPage,               0x800DA599) \
+    X(UI_RequestPage_one,           0x800DA5A1) /* inside it, after 'cmp r0, #1; bne': the top screen */ \
+    X(UI_RequestPage_other,         0x800DA5B1) /* where that bne goes: any other page */ \
     X(UI_RequestBack,               0x800D1389) \
     X(UI_RequestRebuild,            0x800C15B9) \
     X(UI_SetTickInterval,           0x800C7DA1) \
@@ -39,6 +41,7 @@
     X(DrawTextCentred,              0x800D4FA1) \
     X(Ctx_DrawTextRight,            0x800CE5B9) \
     X(Popup_Show,                   0x800D3FF1) \
+    X(g_popup,                      0x805922AC) /* the pop-up on screen: +8 its time left in ms (> 0: showing, -1: none) */ \
     X(Page_PopupTime,               0x800C22C1) \
     X(Key_IsHeld,                   0x800D9F21) \
     /* parameters and pads */ \
@@ -119,6 +122,7 @@
     /* Vamp (vamp.c) */ \
     X(Page_HandlePad,               0x800C7DB9) /* (page, down, pad, velocity): the pads of most pages */ \
     X(TopScreen_HandleKey,          0x800C9789) /* (page, down, key) */ \
+    X(TopScreen_KeyUp,              0x80183461) /* slot 0x1C: (page, key); passes HOLD, EXT SOURCE, REVERSE, ROLL, REMAIN, effects, VALUE, SHIFT */ \
     X(SeqClock_Tick_cont,           0x80004F79) /* after the 8 bytes vamp replaces */ \
     X(Pad_PlayCurrent,              0x80047151) /* (0xA0, velocity): SUB PAD plays the current pad */ \
     X(PadEvent_SubPad_cont,         0x80050EA5) /* PadEvent_Handle after SUB PAD's call of it */ \

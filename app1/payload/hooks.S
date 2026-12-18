@@ -233,6 +233,26 @@ hook_sub_pad4:
 
         .ltorg
 
+/* UI_RequestPage (0x800DA598), patch vamp: its first 8 bytes ('push {r4, lr}; mov r4, r0;
+   cmp r0, #1; bne') replaced by a jump here. vamp_page_request (vamp.c) may turn a request for the
+   top screen into one for Vamp's page; then Roland's code goes on as the bne would have. */
+        .global hook_request_page
+        .thumb_func
+hook_request_page:
+        push    {r1, r2, r3, lr}
+        bl      vamp_page_request
+        pop     {r1, r2, r3, lr}
+        push    {r4, lr}
+        mov     r4, r0
+        cmp     r0, #1
+        bne     1f
+        ldr     r12, =imp_UI_RequestPage_one
+        ldr.w   pc, [r12]
+1:      ldr     r12, =imp_UI_RequestPage_other
+        ldr.w   pc, [r12]
+
+        .ltorg
+
 /* Roland's BankLights (0x8002A7C8): the five BANK LEDs from the bank and the page, run when bit 3
    of g_redraw_flags is set. The vamp patch replaced its first 10 bytes ('push.w {r4-r11, lr};
    sub sp, #0x14; movw r7, #0x8a24') with a jump here. Roland's lights first, then vamp_bank_lights

@@ -1,0 +1,21 @@
+diff --git a/meson.build b/meson.build
+index 40e3f4e..547b75b 100644
+--- a/meson.build
++++ b/meson.build
+@@ -343,7 +343,7 @@ foreach lang : all_languages
+   elif compiler.get_id() == 'emscripten'
+     # ok
+   else
+-    error('You either need GCC v10.4 or Clang v10.0 (or XCode Clang v15.0) to compile QEMU')
++    warning('GCC older than 10.4: trying anyway (sp404 test build)')
+   endif
+ endforeach
+ 
+--- a/hw/arm/sp404/meson.build	2026-12-18 20:50:59.142446517 +0000
++++ b/hw/arm/sp404/meson.build	2026-12-18 21:12:10.205938902 +0000
+@@ -18,3 +18,5 @@
+   'imxrt-usb.c',
+   'sp404-usbip.c',
+ ))
++# glibc < 2.34 keeps dlopen/dlsym in libdl (sp404-fx.c loads the effects engine)
++arm_common_ss.add(when: 'CONFIG_SP404MK2', if_true: cc.find_library('dl', required: false))

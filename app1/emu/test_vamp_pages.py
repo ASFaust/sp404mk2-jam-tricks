@@ -1,0 +1,177 @@
+"""Vamp in the emulator: keys that go to Roland's pages come back to Vamp, the screen is never left
+blank, BUS FX toggles as on the top screen. Each test boots its own unit; they run in parallel.
+
+    SP404_QEMU=... SP404_EMMC=... python test_vamp_pages.py [IMAGE] [--only NAME,...]
+
+IMAGE defaults to a fresh build of the patches below (make_image.py --only ...). Prints one line per
+test and "N FAILED" or "all passed"; exit status 1 on any failure.
+"""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+
+from emu import Unit
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PATCHES = "no-efx-timeout,scale-pads,chrom-voices,vamp"
+TOP, VAMP, CHROMATIC = 1, 93, 0x18
+
+
+class Fail(Exception):
+    pass
+
+
+def check(cond, what):
+    if not cond:
+        raise Fail(what)
+
+
+def settle(u, seconds=3.0):
+    """Let pop-ups run out; Vamp redraws when they go."""
+    u.wait(seconds)
+
+
+def vamp(u):
+    """Boot, open Vamp; returns the lit pixel count of Vamp's empty screen."""
+    u.boot(120)
+    u.combo("B/G", "C/H", after=3)
+    check(u.page() == VAMP, "BANK B + BANK C: page %d, not Vamp's" % u.page())
+    base = u.lit()
+    check(base > 300, "Vamp's screen is nearly blank (%d lit)" % base)
+    return base
+
+
+def back_to_vamp(u, base, how):
+    settle(u)
+    check(u.page() == VAMP, "%s: page %d, not back in Vamp" % (how, u.page()))
+    check(u.lit() == base, "%s: Vamp's screen not drawn (%d lit, %d expected)" % (how, u.lit(), base))
+
+
+def roland_page_and_back(key, page):
+    def test(u):
+        base = vamp(u)
+        u.press(key, after=1.5)
+        check(u.page() == page, "%s: page %d, expected %d" % (key, u.page(), page))
+        check(u.lit() > 100, "%s: the page is blank" % key)
+        u.press("EXIT")
+        back_to_vamp(u, base, key + ", EXIT")
+    return test
+
+
+def effect_and_back(u):
+    base = vamp(u)
+    for key in ("DELAY", "MFX"):
+        u.press(key, after=1.0)
+        check(u.page() == VAMP and u.lit() != base, "%s: no effect display" % key)
+        u.press("EXIT")
+        back_to_vamp(u, base, key + ", EXIT")
+        u.press(key, after=0.5)                 # off again (Vamp: on its page, a press turns it off)
+        settle(u, 1.5)
+
+
+def bus_fx_toggles(u):
+    """Each press must switch the bus the effect buttons drive, as on the top screen: the BUS FX
+    LED alternates (0x30 in mode 6, then 0), one LED message per press."""
+    vamp(u)
+    states = []
+    for _ in range(4):
+        with u.lock:
+            u.bmc.clear()
+        u.press("BUS FX", after=1.0)
+        with u.lock:
+            leds = sorted(set(p for p in u.bmc if p.startswith("01") and p[4:6] == "30"))
+        check(len(leds) == 1, "BUS FX: %s (one LED state per press expected)" % leds)
+        states.append(leds[0])
+    check(states[0] != states[1] and states[0] == states[2] and states[1] == states[3],
+          "BUS FX doesn't alternate: %s" % states)
+
+
+def del_alone(u):
+    base = vamp(u)
+    u.key("DEL", True)
+    u.wait(0.2)
+    u.key("DEL", False)
+    u.wait(0.3)
+    check(u.page() == VAMP and u.lit() != base, "DEL alone: no LISTENER RESET box (%d lit)" % u.lit())
+    back_to_vamp(u, base, "DEL alone, the box gone")
+
+
+def shift_del(u):
+    base = vamp(u)
+    u.combo("SHIFT", "DEL", after=0.5)
+    back_to_vamp(u, base, "SHIFT + DEL (all cleared)")
+
+
+def exit_leaves(u):
+    vamp(u)
+    u.press("EXIT", after=2)
+    check(u.page() == TOP, "EXIT: page %d, not the top screen" % u.page())
+    u.press("PITCH/SPEED", after=1.5)
+    u.press("EXIT", after=1.5)
+    check(u.page() == TOP, "after leaving, PITCH/SPEED + EXIT: page %d, not the top screen" % u.page())
+
+
+def chromatic_and_back(u):
+    base = vamp(u)
+    u.key("SHIFT", True)
+    u.wait(0.2)
+    u.pad("4", after=0.2)
+    u.key("SHIFT", False)
+    u.wait(1.5)
+    check(u.page() == CHROMATIC, "SHIFT + pad 4: page %d, not the chromatic page" % u.page())
+    u.press("EXIT")
+    back_to_vamp(u, base, "chromatic, EXIT")
+
+
+TESTS = {
+    "pitch_speed": roland_page_and_back("PITCH/SPEED", 4),
+    "start_end": roland_page_and_back("START/END", 5),
+    "resample": roland_page_and_back("RESAMPLE", 14),
+    "effects": effect_and_back,
+    "bus_fx": bus_fx_toggles,
+    "del_alone": del_alone,
+    "shift_del": shift_del,
+    "exit": exit_leaves,
+    "chromatic": chromatic_and_back,
+}
+
+
+def run(image, name):
+    t = time.time()
+    try:
+        with Unit(image) as u:
+            TESTS[name](u)
+        return name, None, time.time() - t
+    except Fail as e:
+        return name, str(e), time.time() - t
+    except Exception:
+        return name, traceback.format_exc(limit=3), time.time() - t
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("image", nargs="?")
+    ap.add_argument("--only", default="")
+    a = ap.parse_args()
+    image = a.image
+    if not image:
+        image = os.path.join(tempfile.mkdtemp(), "SP404MKII_APP1.bin")
+        subprocess.run([sys.executable, os.path.join(REPO, "app1/tools/make_image.py"), "--only", PATCHES, image],
+                       check=True, stdout=subprocess.DEVNULL)
+    names = [n for n in a.only.split(",") if n] or list(TESTS)
+    failed = 0
+    with ThreadPoolExecutor(len(names)) as ex:
+        for name, err, secs in ex.map(lambda n: run(image, n), names):
+            print("%-12s %s (%.0f s)" % (name, "ok" if not err else "FAIL: " + err, secs), flush=True)
+            failed += err is not None
+    print("%d FAILED" % failed if failed else "all passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

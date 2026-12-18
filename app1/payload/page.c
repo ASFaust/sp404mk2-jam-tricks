@@ -46,7 +46,9 @@
 
 #define XPAGE_VTABLE IMP(vt_XPage)      /* slot 0; header (offset, RTTI) 8 bytes before */
 #define XPAGE_VTABLE_SIZE 0x158u
-#define PAGE_SIZE 0x1A6Cu               /* as the effect page (XPage uses up to 0x1A6A) */
+#define PAGE_SIZE 0x1A70u               /* the effect page's 0x1A6C (XPage uses up to 0x1A6A), and the
+                                           top screen's word at 0x1A6C, which its key handlers read
+                                           (Vamp passes keys to them): 0 here, nothing to redraw */
 #define PAGE_CTX(obj) (((cpage_ctx **)(obj))[0x34 / 4])  /* built by XPage on message 1 */
 
 /* State (RAM, ram.h). Message 0 (sent to every page handler at boot) resets it. */
@@ -285,6 +287,11 @@ void cpage_redraw(void)
 const struct cpage *cpage_current(void)
 {
     return MAGIC_REG == MAGIC && OBJ ? active() : 0;
+}
+
+const struct cpage *cpage_requested(void)
+{
+    return MAGIC_REG == MAGIC ? active() : 0;
 }
 
 void *cpage_object(void)

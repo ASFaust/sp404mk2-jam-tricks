@@ -107,10 +107,13 @@ time, each with its key map checked, rather than letting everything through and 
    DEL is let go; `toast()` draws the box on Vamp's page. DEL pressed and let go alone (no pad, BANK or SHIFT in between) resets
    the listener. As a small pop-up like chromatic's "POLY x VOICES", not a full-screen message: it's
    the most transient state there is. (Frees START/END for item 2.)
-2. **START/END:** Roland's page for the current sample's start, end and loop point, from Vamp, and
+2. ~~**START/END:**~~ Built 2026-12-18 (emulator test `start_end`): pass-through, page 5, EXIT back
+   to Vamp. Was: **START/END:** Roland's page for the current sample's start, end and loop point, from Vamp, and
    back to Vamp after it.
-3. **EXT SOURCE** works in Vamp (it doesn't now).
-4. **BUS FX toggles properly** on Vamp's own page (it does on the chromatic page; on Vamp's page it
+3. ~~**EXT SOURCE** works in Vamp~~ through the pass-through (emulator: no page, as on the top
+   screen; its sound not checked: no input in the tests).
+4. ~~**BUS FX toggles properly**~~ Fixed 2026-12-18 (emulator test `bus_fx`): Vamp passed its release
+   too, and Roland's handler toggled back. Was: **BUS FX toggles properly** on Vamp's own page (it does on the chromatic page; on Vamp's page it
    doesn't toggle right).
 5. **Chromatic pads on Vamp's own page.** Only inside Vamp: Vamp's screen stays the main screen (the
    user likes its layout, not the stock chromatic one), and the pads can be switched to chromatic
@@ -120,10 +123,19 @@ time, each with its key map checked, rather than letting everything through and 
    Keys that come with it:
    - REMAIN with chromatic on: change the number of voices with the VALUE wheel.
    - REMAIN + pad with chromatic off: Roland's "remap to the current bus".
-6. **Pass-through:** keys Vamp's page doesn't own go to the top screen's handler (TopScreen_HandleKey),
+6. ~~**Pass-through:**~~ Built 2026-12-18 (emulator-tested): keys Vamp doesn't own go to
+   `TopScreen_KeyDown`/`KeyUp` with Vamp's page (a release only if its press went), and pages that
+   leave by asking for the top screen come back to Vamp (`hook_request_page`). START/END, RESAMPLE,
+   PATTERN SELECT, HOLD, EXT SOURCE, MARK (skip-back), REMAIN, BUS FX, ... now do what they do on the
+   top screen. Still Vamp's: DEL, COPY, REC, REC SETTING, BANK, SHIFT + BANK / PATTERN SELECT / DEL,
+   EXIT, the effect buttons (its variant), the wheel, VALUE press, the sample mode row.
+   Was: **Pass-through:** keys Vamp's page doesn't own go to the top screen's handler (TopScreen_HandleKey),
    as if the top screen showed; the ones that clash are blocked. Pages they open come back to Vamp
    on EXIT (as PITCH/SPEED does). Replaces adding Roland's features one key at a time.
-7. **Behaviour tests in an emulator:** dm-404 (nickpetty, QEMU fork running APP1 5.52) built on
+7. ~~**Behaviour tests in an emulator:**~~ Built 2026-12-18: [emulator.md](topics/emulator.md),
+   `app1/emu/`. 9 tests, all pass; on the build before tonight's fixes 5 fail. Found: black screen
+   after an effect display, BUS FX toggling twice, blank screen when Roland's pop-ups close, pages
+   that lost Vamp on EXIT. Was: **Behaviour tests in an emulator:** dm-404 (nickpetty, QEMU fork running APP1 5.52) built on
    Linux, booting our patched image headless; tests press keys over its link, read the page id and
    Vamp's state through QEMU's gdb stub, and grab the OLED. A table of Roland's pages with the edges
    Vamp should have (key -> page, EXIT -> back to Vamp) drives them, and doubles as the list to review

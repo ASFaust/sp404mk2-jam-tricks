@@ -75,6 +75,8 @@ void cpage_redraw(void);
 /* The page that is open and showing, or 0. */
 const struct cpage *cpage_current(void);
 /* Its XPage object, for Roland functions that take a page. */
+/* The page that is open or will come back when the page on top of it goes back (0 = none) */
+const struct cpage *cpage_requested(void);
 void *cpage_object(void);
 /* Count as user activity, as a key press does: restarts the screen saver's countdown and
    ends the saver if it's showing. For pages with live content and no keys pressed (the saver

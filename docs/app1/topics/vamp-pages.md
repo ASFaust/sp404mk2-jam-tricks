@@ -2,8 +2,8 @@
 
 Draft 2026-12-18 (backlog round 5, items 6–8), for the user to review: "does that make sense?" and
 "does it come back to Vamp?". Source: the decompiled `TopScreen_HandleKey` (`0x800C9788`) of v5.52.
-**Not checked on the device or in an emulator yet**: the page ids and conditions are read from the
-decompiler and may miss branches.
+The "Measured" section below is from the emulator (emulator.md, `app1/emu/probe_keys.py`); the
+table under it was the draft from the decompiler, kept for its notes.
 
 ## How a page opened from Vamp comes back
 
@@ -25,6 +25,26 @@ One known catch: some keys add a small display item to the page they are called 
 own draw clears the screen after the items, so on Vamp's page that display may never show; this is
 the likely reason BUS FX "doesn't toggle properly" there (the state, pick 0x3A/0x3B, does change).
 Fix: draw the page's items after Vamp's draw, or keep Vamp's draw from clearing what they drew.
+
+## Measured (emulator, 2026-12-18, with the pass-through)
+
+A key pressed once on the top screen and in Vamp, then EXIT; page ids as `UI_GetCurrentPage` reads
+them. Keys that stay on their screen (banks, sample mode row, HOLD, EXT SOURCE, REMAIN, MARK, VALUE,
+PATTERN EDIT, RECORD SETTING) are left out: in Vamp they stay on page 93 and EXIT leaves Vamp.
+
+| Key | Top screen: page, EXIT | Vamp: page, EXIT |
+|---|---|---|
+| START/END | 5, top | 5, **Vamp** |
+| PITCH/SPEED | 4, top | 4, **Vamp** |
+| RESAMPLE | 14, top | 14, **Vamp** |
+| PATTERN SELECT | 17, stays 17 | 17, stays 17 (as on the top screen) |
+| REC | 13 (sampling), top | Vamp's REC ON/OFF |
+| COPY, DEL | 50 (choose a pad), top | Vamp's |
+| effect buttons | effect display, top | effect display, **Vamp** |
+| BUS FX | BUS FX display | the same display; toggles as on the top screen |
+
+Open questions for the user: SHIFT + REC / SHIFT + COPY for Roland's sampling and copy from Vamp?
+PATTERN SELECT keeps you on page 17 until another key: fine as on the top screen?
 
 ## The table
 
