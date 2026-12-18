@@ -169,3 +169,19 @@ Everything from 2026-12-17/18 night and since, tested on the PC only:
   direction, keys or encoder), tracks, the screen saver.
 - The payload range of 256 KB at `0x83FC0000` (projects load, skip-back, looper).
 - Once the cache lands: skip-back and the looper with 4.52 MB.
+
+## Round 6 (2026-12-18)
+
+1. ~~Roland's sampling, copy and pattern select off in Vamp~~ (REC, COPY, PATTERN SELECT, alone or
+   with SHIFT; emulator test `roland_off`).
+2. **Vamp is a mode:** its page is home while it runs; Roland's pages are side trips that come back;
+   EXIT on Vamp's page is the only way out. Redirect every request for the top screen while Vamp
+   runs, not only those from pages opened from Vamp.
+3. **Fuzz test in the emulator:** random keys, combos, pads; after each step check the page is
+   Vamp's or an allowed one, the screen isn't blank past a pop-up, the loop runs.
+4. **Chromatic in Vamp on SHIFT + pad 4**, overriding Roland's chromatic page while in Vamp.
+5. **Pause** Vamp's playback (key to be chosen by the user).
+6. Idea, not planned: **a tape layer** (record the input into a loop in sync with Vamp). Feasible in
+   principle: APP1 receives either the mix or the input alone (ROUTING), as skip-back and the
+   sampler do (audio-routing.md); limits: one source at a time, memory, feedback with Mix.
+

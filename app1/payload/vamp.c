@@ -1129,6 +1129,13 @@ static int sample_row_key(int down, int key)
 
 /* Keys that are Roland's as on the top screen, down and up: BUS FX (which bus the effect buttons
    show; SHIFT + BUS FX its page) and REMAIN (+ pad). Its handler takes them, release included. */
+/* Roland's features that are off in Vamp (the user, 2026-12-18): sampling (REC, SHIFT + REC: REC is
+   Vamp's), copy (COPY is Vamp's x2, SHIFT + COPY), pattern select. 1 = swallow. */
+static int blocked(int key)
+{
+    return key == KEY_PATTERN_SELECT || key == KEY_REC || key == KEY_COPY;
+}
+
 /* hooks.S hook_request_page, from UI_RequestPage(id), the UI task. A Roland page opened from Vamp
    (START/END, RESAMPLE, ...) that leaves by asking for the top screen comes back to Vamp instead,
    as the pages that go "back" do (found in the emulator, 2026-12-18). Vamp's own EXIT goes back. */
@@ -1223,8 +1230,8 @@ static int vamp_key_down(int key)
             return 1;
         }
         const char *text = command(key, buf);
-        if (!text)                      /* SHIFT + a key Vamp doesn't use: Roland's */
-            return pass_down(key);
+        if (!text)                      /* SHIFT + a key Vamp doesn't use: Roland's, unless it's off */
+            return blocked(key) ? 1 : pass_down(key);
         show(text, 1);
         return 1;
     }
@@ -1244,7 +1251,7 @@ static int vamp_key_down(int key)
         TopScreen_HandleKey(cpage_object(), 1, key);
         cpage_redraw();
     }
-    if (!text && key != KEY_REC_SETTING && !(key >= KEY_BANK_A && key <= KEY_BANK_E))
+    if (!text && key != KEY_REC_SETTING && !(key >= KEY_BANK_A && key <= KEY_BANK_E) && !blocked(key))
         return pass_down(key);          /* not Vamp's: as on the top screen */
     return 1;
 }

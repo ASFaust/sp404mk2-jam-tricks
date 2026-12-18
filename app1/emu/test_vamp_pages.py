@@ -172,7 +172,20 @@ def loop_forms(u):
     check(u.u32(BASE + L["clock"]) != clock, "Vamp's clock stopped")
 
 
+def roland_off(u):
+    """Roland's sampling, copy and pattern select are off in Vamp (the user): no page opens."""
+    base = vamp(u)
+    for key in ("PATTERN SELECT",):
+        u.press(key, after=1.0)
+        check(u.page() == VAMP, "%s: page %d opened" % (key, u.page()))
+    for key in ("REC", "COPY", "PATTERN SELECT"):
+        u.combo("SHIFT", key, after=1.0)
+        check(u.page() == VAMP, "SHIFT + %s: page %d opened" % (key, u.page()))
+    back_to_vamp(u, base, "after the blocked keys")
+
+
 TESTS = {
+    "roland_off": roland_off,
     "loop": loop_forms,
     "pitch_speed": roland_page_and_back("PITCH/SPEED", 4),
     "start_end": roland_page_and_back("START/END", 5),
