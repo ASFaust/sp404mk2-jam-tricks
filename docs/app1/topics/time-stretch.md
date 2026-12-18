@@ -448,7 +448,7 @@ to Plus needs nothing: tsx re-initialises whenever the marker isn't its own.
 
 Not yet tested on the device.
 
-## Note cache and Plus light (design, 2026-12-18)
+## Note cache and Plus light (first design, 2026-12-18; superseded below)
 
 **Why:** with chromatic + Plus, 4–5 notes used up the CPU. In Vamp the same notes come round
 every loop, so rendering each one once and replaying it is nearly free.
@@ -489,6 +489,45 @@ would be better later.
 
 **First play of a level:** render at the level's pitch, record it, and play it at q right
 away, which costs the same as Plus today.
+
+## Splice-decision cache (the user's idea, 2026-12-18; replaces the audio cache above)
+
+The user: "don't save the samples, save the numbers that the Plus algorithm generates." Plus is
+a WSOLA splicer: the output is the source read at rate `p`, plus a crossfade at each splice. The
+costly part is deciding the splices, not playing them. Profile at +12, per output sample:
+search ~280, crossfade correlation ~60, analysis ~30, output ~140. The first three only produce
+the splice plan.
+
+**What a cache entry holds:** the splice list of one note, one record per splice: output index
+(delta from the last one), jump into the source (int32, the fraction of `pos` carries over as live),
+fade step `dt` and `corr`. About 8–12 bytes per splice; pitched voices splice every 500–1,000
+samples, so 10 s of note is about 10 KB, against 1.9 MB of stereo audio. 3 MB holds hundreds of
+notes; even a small region would do.
+
+**Replay:** `tsx_run` runs as usual (rings, `tap`, crossfade, `pos`, the read advance it
+reports), but at a cached output index it starts the stored fade instead of planning. So:
+- Roland's streaming sees a normal stretcher: no recorded read advance, no faked consumption,
+  no snapshots, no `base` remapping. Steps 2–3 of the audio design fall away.
+- Past the end of the list the voice just plans live from there (analysis keeps running during
+  replay, ~30 per sample, so the onset state is current) and appends to the list.
+- Every note is exact, at its own pitch: no Plus light levels, no ±9 % time error, FINE works.
+- The pad envelope and level are applied live, not baked in. A list made with another
+  envelope still holds good splices for the same sample (NCC ignores gain), so the key needs
+  no hash of the input: pad, sample record (START, end, LOOP), play mode, loop, `rate_q14`,
+  ratio, channels.
+
+**Saving:** about 70 % of a Plus voice at +12 (output ~140 + analysis ~30 left of ~510), less at
+small pitches where the output dominates. An audio cache would save nearly all of it, but needs
+1,000× the memory and is wrong whenever the envelope differs. The two can stack later: audio
+for the few hottest notes, splice lists for everything.
+
+**Steps:** (1) host harness: record the splice list of a live run; replay with the list must equal
+the live output bit for bit, and a half list + live planning must equal all live. (2) `tcache.c`:
+lists in AUDIO_RAM, LRU, the key above. (3) hook into `tsx_run`'s planning branch. (4) set
+`audio_ram` on `vari4-stretch`, docs, web rebuild; device: CPU meter with 8+ chromatic Plus notes.
+
+Open: whether bit-exact replay needs the planning bookkeeping (`holdoff`, the RETRY marker)
+replayed too, or only the fades; the PC test will show it.
 
 ## Key functions
 
