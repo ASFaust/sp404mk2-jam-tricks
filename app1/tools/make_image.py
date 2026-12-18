@@ -442,6 +442,8 @@ def vamp(sym):
          "chromatic page (0x14) comes back to it"),
         (0x802214CC, word(0x801120D9), word(sym["hook_chrom_on_key"] | 1),
          "chromatic page vtable slot 0xD8 (ChromPage_OnKey) -> hook_chrom_on_key"),
+        (0x802214D8, word(0x80112969), word(sym["hook_chrom_knob"] | 1),
+         "chromatic page vtable slot 0xE4 (knobs) -> hook_chrom_knob (in Vamp: CTRL 1 scrolls the keys)"),
         (0x802214BC, word(0x80073891), word(sym["hook_chrom_draw"] | 1),
          "chromatic page vtable slot 0xC8 (draw, XPage's empty one) -> hook_chrom_draw (Vamp's bar counter)"),
         (0x802214C0, word(0x80111F99), word(sym["hook_chrom_update"] | 1),

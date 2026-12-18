@@ -50,11 +50,14 @@ Device: round 2 and the fixes of `903b52b`/`d1070dd` work ("works beautifully").
    hooked at its entry; after Roland's values, Vamp's page sets the five through `Key_Light` (`0x800D4910`):
    selected track full, others with notes half (`0x60`), muted ones mode 2 (Roland's F-J mode, probably
    blinking), empty dim. Device: whether 0x60 shows as half and mode 2 blinks; the lights after leaving.
-5. **Chromatic page in Vamp:** the VALUE wheel (an encoder) becomes pitch bend; scrolling the keys moves
-   to a CTRL knob (absolute is fine there); CTRL no longer opens the effects on that page.
-6. **Track B over a running beat** doesn't work well yet: a 3-beat arp over a 4/4 track A rarely
-   loops cleanly (it should shift against the 4/4). The user will give more input on how recording
-   over a beat should work; until then: find why it fails, write down the questions.
+5. ~~**Chromatic page in Vamp:**~~ Built 2026-12-18 (build only): the wheel bends (25 cents a detent,
+   ±2 semitones, through FINE; glides back 0.3 s after the last detent: a proposal), CTRL 1 scrolls the
+   keys (absolute), CTRL 2, 3 nothing; SHIFT/ROLL/REMAIN + wheel stay Roland's. Device: how the bend
+   sounds and feels; notes started during a bend; the scroll range with and without scale-pads.
+6. **Track B over a running beat**: analysed 2026-12-18 on the PC (`sim_arp.py`; vamp.md, "Track B over
+   a running beat"). Sixteenth arps merge neighbours and lose notes, positions drift; the cause is that
+   B is still found as if no tempo existed. A direction and four questions for the user are written
+   there. **Waiting for the user.**
 7. Then the Plus cache (below).
 
 Not wanted now (the user): redo (niche); Vamp borrowing the whole 7.25 MB (the Plus cache may make it

@@ -121,6 +121,8 @@ struct vamp {
     volatile uint8_t want_track;        /* SHIFT + BANK, from the panel task */
     volatile uint8_t muted;             /* a bit per track; the panel task's */
     int32_t popup_at;                   /* the panel's: our clock when a pop-up opened, 0 = none */
+    volatile int16_t bend;              /* the panel's: pitch bend on the chromatic page, cents */
+    int32_t bend_at;                    /* the panel's: our clock at the wheel's last turn */
     struct vtrack tracks[TRACKS];
     int32_t offs_n, held_n;
     struct { int32_t t; uint8_t pad, note; } offs[MAX_OFFS];    /* note-offs to come */

@@ -204,9 +204,13 @@ void vamp_enter(void)
     }
 }
 
+static void bend_tick(void);
+
 /* From hook_panel_event (meter.c), every 10 ms, on every page */
 void vamp_panel_tick(void)
 {
+    if (vamp_on && vamp_ready)
+        bend_tick();
     if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
         return;
     int page = UI_GetCurrentPage();
@@ -316,11 +320,62 @@ static void show(const char *text, int own_page)
         popup(own_page ? text + 6 : text, POPUP_MS);       /* without "VAMP: " on our page */
 }
 
+/* ---- the chromatic page in Vamp: the VALUE wheel bends (an encoder: no jump), CTRL 1 scrolls ----
+   A proposal: 25 cents a detent, up to 2 semitones either way; the bend holds while the wheel
+   turns and glides back to 0 (25 cents per 10 ms) once it has rested BEND_HOLD. */
+#define BEND_STEP 25
+#define BEND_MAX 200
+#define BEND_HOLD 0.3f
+void chrom_bend_push(int cents);                /* chrom.c */
+
+static int chrom_page_ours(void)
+{
+    return vamp_on && vamp_ready && !V->cmd_start && !V->cmd_stop && CURRENT_PAGE == PAGE_CHROMATIC;
+}
+
+static void bend_to(int cents)
+{
+    V->bend = (int16_t)(cents < -BEND_MAX ? -BEND_MAX : cents > BEND_MAX ? BEND_MAX : cents);
+    chrom_bend_push(V->bend);
+}
+
+int vamp_bend(void)                             /* chrom.c hook_voice_set_param, for a new note */
+{
+    return vamp_on && vamp_ready ? V->bend : 0;
+}
+
+/* chrom.c hook_chrom_knob: CTRL 1-3 are Vamp's while it runs (the effects stay on an open
+   effect display) */
+int vamp_chrom_knob(void *page)
+{
+    return chrom_page_ours() && !Page_HasEfxEdit(page);
+}
+
+static void bend_tick(void)                     /* every 10 ms, vamp_panel_tick */
+{
+    if (!V->bend)
+        return;
+    if (!chrom_page_ours()) {
+        bend_to(0);
+        return;
+    }
+    if ((uint32_t)(V->clock - V->bend_at) < (uint32_t)TK(BEND_HOLD))
+        return;
+    bend_to(V->bend > 0 ? (V->bend > BEND_STEP ? V->bend - BEND_STEP : 0)
+                        : (V->bend < -BEND_STEP ? V->bend + BEND_STEP : 0));
+}
+
 /* From hook_chrom_on_key (chrom.c); 1 = the key was for us */
 int vamp_chrom_key(int key)
 {
     if (!vamp_on || !vamp_ready)
         return 0;
+    if ((key == KEY_WHEEL_UP || key == KEY_WHEEL_DOWN) && chrom_page_ours() && !Key_IsHeld(KEY_SHIFT)
+            && !Key_IsHeld(KEY_REMAIN) && !Key_IsHeld(KEY_ROLL)) {       /* SHIFT, ROLL, REMAIN: Roland's */
+        V->bend_at = V->clock;
+        bend_to(V->bend + (key == KEY_WHEEL_UP ? BEND_STEP : -BEND_STEP));
+        return 1;
+    }
     char buf[24];
     const char *text = command(key, buf);
     show(text, 0);

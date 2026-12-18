@@ -22,6 +22,8 @@
 #include "ram.h"
 
 int vamp_chrom_key(int key);                    /* vamp.c */
+int vamp_chrom_knob(void *page);                /* vamp.c: 1 = Vamp has the chromatic page's CTRL knobs */
+int vamp_bend(void);                            /* vamp.c: pitch bend in cents, 0 when off */
 void vamp_chrom_title(void *page, int from_tick);       /* vamp.c */
 
 #define REG(a) (*(volatile uint32_t *)(a))
@@ -330,6 +332,73 @@ void hook_voice_set_param(uint32_t *slot, int id, int value)
         int pad = (int)REG(slot[0] + 0x14274);  /* the pad this voice plays */
         if (pad >= 0)
             value += PadStore_Get(PAD_STORE, id, pad);
+        if (id == 0x74)
+            value += vamp_bend();               /* a note started while the wheel bends */
     }
     voice_set_param_orig(slot, id, value);
+}
+
+/* ---- Vamp on the chromatic page: CTRL 1 scrolls the keys, the VALUE wheel bends (vamp.c) ---- */
+
+#define ChromPage_Knob ((int (*)(void *, int, int))IMP(ChromPage_Knob))
+#define Param_GetRange ((void (*)(void *, int, int *, int *, int))IMP(Param_GetRange))
+#define Param_Step ((void (*)(void *, int, int, int, int))IMP(Param_Step))
+#define Page_WantRedraw ((int (*)(void))IMP(Page_WantRedraw))
+#define Voice_PushParam ((void (*)(int, int, int, int))IMP(Voice_PushParam))
+#define SCROLL_KNOB REG(CHROM_RAM + 12)  /* CTRL 1's last value that scrolled */
+#define CHROM_PAD 0xC1                  /* param: the pad the chromatic page plays */
+#define CHROM_SCROLL 0xC0               /* param: the grid's offset, what the wheel steps */
+
+/* The cells' redraw flags (0x60 apart from +0x1A90) and the page's flag, as ChromPage_OnKey after a
+   change of the offset */
+static void cells_redraw(void *page)
+{
+    for (int i = 0; i < 16; i++)
+        *(volatile uint8_t *)((uint8_t *)page + 0x1A90 + 0x60 * i) = 1;
+    Page_WantRedraw();
+}
+
+/* CTRL 1, absolute: 0..127 over the offset's whole range (Param_GetRange), a step of the
+   offset (semitone; scale step with scale-pads) per part of the knob. */
+static void scroll_to(void *page, int v)
+{
+    int lo = 0, hi = 0;
+    Param_GetRange(PARAM_STORE, CHROM_SCROLL, &lo, &hi, -1);
+    if (hi <= lo)
+        return;
+    /* / 128 (with 127 the top): a division by 127 compiles to a constant the build would take for
+       a Roland address */
+    int target = v >= 127 ? hi : lo + ((v * (hi - lo) + 64) >> 7), now = Param_Get(PARAM_STORE, CHROM_SCROLL, -1);
+    if (target == now)
+        return;
+    Param_Step(PARAM_STORE, CHROM_SCROLL, target - now, 0, -1);
+    if (chrom_layout)
+        inkey_update();
+    cells_redraw(page);
+}
+
+/* Chromatic page vtable slot 0xE4 (word 0x802214D8), patch vamp. Roland sends the knobs to the
+   effects here; while Vamp runs CTRL 1 scrolls the keys and 2, 3 do nothing (an open effect
+   display keeps them, as before). */
+int hook_chrom_knob(void *page, int knob, int v)
+{
+    if (vamp_chrom_knob(page)) {
+        int was = (int)SCROLL_KNOB;
+        if (knob == 1 && (v - was > 1 || was - v > 1 || v == 0 || v == 127)) {     /* pot jitter */
+            SCROLL_KNOB = (uint32_t)v;
+            scroll_to(page, v);
+        }
+        return 0;
+    }
+    return ChromPage_Knob(page, knob, v);
+}
+
+/* The bend on every playing note of the chromatic pad: FINE = the pad's (chrom-voices adds it to
+   a note) + bend. Voice_PushParam isn't in the range hook_voice_set_param adds to. */
+void chrom_bend_push(int cents)
+{
+    int pad = Param_Get(PARAM_STORE, CHROM_PAD, -1);
+    if (pad < 0 || pad >= 160)
+        return;
+    Voice_PushParam(0, pad, 0x74, (chrom_voices ? PadStore_Get(PAD_STORE, 0x74, pad) : 0) + cents);
 }

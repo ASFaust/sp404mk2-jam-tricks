@@ -177,6 +177,65 @@ Gaps, with proposals:
 - **Saving:** the prompt waits for a slot (pad), the loop plays on.
 - **Letters:** tracks and parts of the chain would both be A, B, C. Parts could be lower case.
 
+## Round 3 (from the user, 2026-12-18, after the first device test of round 2)
+
+- **The chromatic page's counter** sits at the bottom right in two small lines (`VAMP A` over `2/4`), right of the
+  pad cells (x 90.., y 49..); Roland's title row, which shows the scale, stays. (Was: the title replaced.)
+- **BUS FX and REMAIN** on Vamp's page go to `TopScreen_HandleKey`, down and up, as on the top screen; Vamp's
+  page used to drop every key it didn't use.
+- **BANK lights:** `BankLights` (`0x8002A7C8`) sets the five BANK LEDs whenever bit 3 of `g_redraw_flags` is
+  set, through `Key_Light` (`0x800D4910`, key, mode, level: 0x1F dim, 0xFF full; mode 1 lit, 2 Roland's F-J,
+  probably blinking; it sends only a change). Hooked at its entry; on Vamp's page our values follow Roland's:
+  the selected track full, other tracks with notes half (0x60), muted ones in mode 2, empty ones dim. A
+  proposal; device: how 0x60 and mode 2 look.
+- **The chromatic page in Vamp:** the VALUE wheel bends: 25 cents a detent, up to ±2 semitones, through FINE
+  on every playing note of the chromatic pad (`Voice_PushParam(_, pad, 0x74, pad FINE + bend)`; FINE has no
+  clamp, so 200 cents is 2 semitones), and a note started during a bend starts bent (`hook_voice_set_param`,
+  which needs chrom-voices). The bend holds while the wheel turns and glides back to 0 (25 cents per 10 ms)
+  0.3 s after the last detent: **a proposal**, an encoder can't spring back by itself. SHIFT, ROLL and REMAIN +
+  wheel stay Roland's (fine scroll, root, voice mode). **CTRL 1 scrolls the keys**, absolute over
+  `Param_GetRange(0xC0)` (the offset's range: semitones, or scale steps with scale-pads), with a 2-step
+  jitter guard; CTRL 2 and 3 do nothing. The effects keep the knobs while an effect display is open.
+
+### Track B over a running beat: why a 3-beat arp over 4/4 rarely loops (2026-12-18, PC)
+
+The user: a 3-beat arp on track B over a 4/4 track A should loop and shift against the 4/4; on the device
+it rarely does. `app1/proto/vamp/sim_arp.py` plays arps on B the way a person might, 6 seeds each, A at
+120 BPM, and counts a take clean when B holds exactly the notes played, each on its own 3-beat grid:
+
+| take | clean |
+|---|---|
+| 3 quarters (C E G), TWICE, played twice | 0 of 6: 6 notes are too few, B keeps listening |
+| 3 quarters, played 4 or 6 times, ±10-30 ms | 4-6 of 6 |
+| 6 eighths, any of the variants below | 5-6 of 6 |
+| 12 sixteenths, 6 times, ±30 ms | **0 of 6** (12-14 notes) |
+| 12 sixteenths, player 2 % fast or slow against A | 0-2 of 6 |
+| any, 25-30 ms spread | about 1 in 6 becomes 4 beats instead of 3 |
+
+What goes wrong, from what B stores (`sim_arp.py 6 x dump`):
+- **Neighbouring sixteenths merge into one step** (same `raw`, so a chord: 72+76 at 0.97 beats, 64+67 at 2.44)
+  and others go missing: B's grid comes out coarser than what was played.
+- **Positions drift:** the first quarter of C E G lands 0.15-0.2 beats late although it was played within
+  30 ms; others are pulled away from the beat. My guess, not checked yet: the riff is measured as found
+  (its own length, then scaled to whole beats of A's tempo) and its grid fitted on its own, so a riff that
+  came out 3.05 beats long spreads its error over every note.
+- The common cause: **for track B the tempo and the beat grid are already known** (A's), but B's riff is
+  still found as if nothing were known, and only its length is rounded afterwards.
+
+**Direction (to decide with the user):** with a tempo running, place what is played on A's beat grid directly:
+its times relative to A's beats, not to the riff's own fit; the length is a whole number of beats chosen
+from the repeats (which candidate lengths repeat best); the steps per beat picked against A's beats
+(1, 2, 3, 4).
+
+**Questions for the user:**
+1. How do you play the arp in: right on the beat 1 of A's bar, anywhere, or after a count-in?
+2. When does B know the riff: after two clean passes (TWICE), at a press (ONCE / ONCE + RESTS), or should
+   playing on until it fits count too (keep listening and take over once a length repeats)?
+3. Should B's length be any whole number of beats (3, 5, 7 ...) or only some, and should a riff that is
+   6 beats as played stay 6 (two different halves) or become 3 when the halves match?
+4. Is quantizing B to A's grid wanted by default (GRID AUTO = A's beat divided by 1, 2, 3 or 4), or should B
+   keep your timing and only the length snap?
+
 ## Next, round 2 (from the user, 2026-12-18): in this order
 
 Nothing below is built yet. Each step is tested on the PC, committed, and then the next one starts.

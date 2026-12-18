@@ -56,6 +56,7 @@ IMP_DEF(Knob_ToEffect, zero) IMP_DEF(Efx_Get, zero) IMP_DEF(g_efx, efx) IMP_DEF(
 IMP_DEF(g_current_page, &current_page) IMP_DEF(g_redraw_flags, &redraw_flags) IMP_DEF(Popup_Show, popup)
 IMP_DEF(SmplTask_OnEvent, smpl) IMP_DEF(Task_SetBits, zero) IMP_DEF(g_smpl_task, pick)
 IMP_DEF(Note_Play, note_play) IMP_DEF(ChromMode_ForPad, zero) IMP_DEF(g_sys_time_ms, &sys_ms)
+void chrom_bend_push(int cents) { (void)cents; }
 static int lights[2][5];                    /* BANK A..E: mode, level (Key_Light) */
 static void key_light(int key, int mode, int level) { lights[0][key - 0x25] = mode; lights[1][key - 0x25] = level; }
 IMP_DEF(PadStore_Get, zero) IMP_DEF(g_pad_store, pick) IMP_DEF(Ctx_Begin, nop) IMP_DEF(Ctx_End, nop) IMP_DEF(Key_Light, key_light)

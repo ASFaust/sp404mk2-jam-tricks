@@ -27,6 +27,9 @@ void vamp_send(int on, int pad, int note, int vel) { cb(on, pad, note, vel); }
 void host_init(void (*f)(int, int, int, int)) { cb = f; vamp_defaults(); vamp_reset(0); vamp_undo_clear(); }
 void host_chords(int on) { V->chords = on; }
 int host_get(int what) {
+    if (what >= 3000) return T->notes[what - 3000].raw;
+    if (what >= 2000) return T->notes[what - 2000].note;
+    if (what >= 1000) return T->notes[what - 1000].pos;
     switch (what) { case 0: return T->cells; case 1: return T->length; case 2: return T->t0;
     case 3: return T->beats; case 4: return T->first; case 5: return T->n; case 6: return V->recording;
     case 7: return V->found_ready; case 8: return V->found.length; case 9: return V->found.one;
