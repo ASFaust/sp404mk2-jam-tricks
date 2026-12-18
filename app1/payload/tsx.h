@@ -89,12 +89,13 @@ typedef struct {
     int32_t oi;                         /* 0x158 serial of the first onset >= pos */
     int32_t out_n;                      /* 0x15C output samples since the voice started */
     int32_t li;                         /* 0x160 next record of `list` to replay */
-    int32_t _p164;
+    uint32_t rate0;                     /* 0x164 rate_q14 at the start: a change drops the list */
     union {                             /* 0x168 the note's splice list, or NULL: plan live only */
         TsxList *list;
         uint64_t _list_room;
     };
-    uint8_t _p170[0x2C8 - 0x170];
+    float ratio0;                       /* 0x170 the time ratio at the start, likewise */
+    uint8_t _p174[0x2C8 - 0x174];
     float _mod_depth;                   /* 0x2C8 Roland's, unused */
     uint8_t _p2cc[0x328 - 0x2CC];
 } TsxState;

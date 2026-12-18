@@ -447,16 +447,62 @@ static int32_t best_jump(const TsxStretcher *s, const TsxState *st, int nch, int
 
 /* ---- the stretcher (tsplice._run) ---- */
 
-/* The splice list of the note this voice starts. The state's memory outlives voices, so a field
-   left from the last one must never be trusted. On the PC the harness hands one in. */
+/* The splice list of the note this voice starts (tcache.c), or NULL: plan live only. The state's
+   memory outlives voices, so a field left from the last one is never trusted. On the PC the
+   harness hands one in. */
 #ifdef TSX_HOST
 TsxList *tsx_host_list;
-static TsxList *list_for(const TsxStretcher *s) { (void)s; return tsx_host_list; }
+static TsxList *list_for(const TsxStretcher *s, int nch) { (void)s; (void)nch; return tsx_host_list; }
 #else
-static TsxList *list_for(const TsxStretcher *s) { (void)s; return 0; }     /* tcache.c: step 2 */
+#include "imports.h"
+#include "ram.h"
+#include "tcache.h"
+
+const volatile uint8_t tcache_on = 0;   /* vari4-stretch with audio_ram: the cache in AUDIO_RAM */
+
+#define VOICES 32
+#define STATE_AT(i) ((const TsxState *)(IMP(g_stretch_state) + 0x328u * (i)))
+#define VOICE_PAD 0x14274               /* in the voice; the stretcher is at voice + 0x140 */
+#define PAD_RECORDS (IMP(g_pad_store) + 0xD0)   /* 0xAC bytes per pad (Pad_ReadParams) */
+#define HEAD 64                         /* source samples hashed for the key */
+
+static int in_use(const TsxList *l)     /* a voice holds it: its slot isn't replaced */
+{
+    for (int i = 0; i < VOICES; i++)
+        if (STATE_AT(i)->marker == TSX_MARKER && STATE_AT(i)->list == l)
+            return 1;
+    return 0;
+}
+
+static TsxList *list_for(const TsxStretcher *s, int nch)
+{
+    if (!tcache_on)
+        return 0;
+    if (!tcache_ready())
+        tcache_init(AUDIO_RAM_SIZE);
+    int32_t pad = *(const volatile int32_t *)((const uint8_t *)s - 0x140 + VOICE_PAD);
+    const TsxRing *r = &s->ring_l;
+    uint32_t avail = (r->write_idx + TSX_RING - r->read_idx) % TSX_RING;
+    if (pad < 0 || pad >= 160 || avail < HEAD)
+        return 0;
+    TcKey k;
+    k.pad = pad;
+    k.rate_q14 = s->rate_q14;
+    union { float f; uint32_t u; } ratio = { s->ratio };
+    k.ratio_bits = ratio.u;
+    k.nch = (uint32_t)nch;
+    k.record_hash = tcache_hash((const void *)(PAD_RECORDS + 0xACu * (uint32_t)pad), 0xAC, TC_SEED);
+    uint32_t h = TC_SEED;
+    for (uint32_t i = 0; i < HEAD; i++) {
+        int32_t v = r->data[(r->read_idx + i) % TSX_RING];
+        h = tcache_hash(&v, 4, h);
+    }
+    k.head_hash = h;
+    return tcache_get(&k, in_use);
+}
 #endif
 
-static void init(const TsxStretcher *s, TsxState *st)
+static void init(const TsxStretcher *s, TsxState *st, int nch)
 {
     st->pos = st->pos2 = st->ideal = 0.0;
     st->t = st->dt = st->corr = 0.0f;
@@ -474,7 +520,10 @@ static void init(const TsxStretcher *s, TsxState *st)
     st->oi = 0;
     st->out_n = 0;                      /* the list (if any) replays from its start */
     st->li = 0;
-    st->list = list_for(s);
+    st->list = 0;                       /* in_use must not count this voice's old one */
+    st->rate0 = s->rate_q14;
+    st->ratio0 = s->ratio;
+    st->list = list_for(s, nch);
     for (int i = 0; i < 32; i++)
         st->ehist[i] = 0.0f;
     st->marker = TSX_MARKER;
@@ -496,7 +545,9 @@ int tsx_run(TsxStretcher *s, TsxState *st, int16_t *out_l, int16_t *out_r, int n
     TsxRing *rl = &s->ring_l, *rr = &s->ring_r;
     /* a new voice (Stretch_Init set the marker to -1), or rings reset behind our back */
     if (st->marker != TSX_MARKER || rl->read_idx != ridx(st, st->abs_rd))
-        init(s, st);
+        init(s, st, nch);
+    if (st->list && (s->rate_q14 != st->rate0 || s->ratio != st->ratio0))
+        st->list = 0;                   /* bent or re-timed: the list is true only for the old */
     int32_t abs_write = st->abs_rd
         + (int32_t)((rl->write_idx + TSX_RING - rl->read_idx) % TSX_RING);
     {

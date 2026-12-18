@@ -75,14 +75,14 @@ Where it stands (2026-12-18):
   down to it (7 movw/movt sites, `SKIPBACK_END_SITES`); the web resolver does the same for other
   releases (`skipbackChanges(…, r.audio_ram)`) and refuses below 2.5 MB. Tested with the flag set on
   `vari4-stretch`: v5.52 build, 143 web combinations, resolver equals listed on v5.52, v4.07 and
-  v5.00 resolve. **No patch sets the flag yet.** The splice lists need far less than 3 MB, so
-  whether to take the RAM at all is open (it would still serve an audio layer for hot notes).
+  v5.00 resolve. The splice lists need far less than 3 MB;
+  `vari4-stretch` takes it now (2026-12-18, the user's earlier go-ahead for the 3 MB buffer).
 - **The cache code.** Steps, in order:
   1. ~~Host harness~~ Done 2026-12-18 (`test_tcache.py`, all bit-exact incl. cut lists; time-stretch.md).
-  2. `tcache.c`: lists, LRU, key = pad, sample record (START, end, LOOP), play mode, loop,
-     `rate_q14`, ratio, channels.
-  3. Hook into `tsx_run`'s planning branch (replay the fade at a cached index, plan live past the end).
-  4. Patch flag, docs, web rebuild. Device: CPU meter with 8+ chromatic Plus notes.
+  2.-4. ~~`tcache.c`, the hook, the patch flag~~ Built 2026-12-18 (PC tests, build; time-stretch.md):
+     8 KB slots in AUDIO_RAM, LRU, key = pad, rate, ratio, channels, hashes of the pad record and the
+     first source samples; `vari4-stretch` sets `tcache_on` and `audio_ram`. **Device test next:** CPU
+     meter with 8+ chromatic Plus notes (first time, again), same sound, skip-back with 4.5 MB.
 - Open: the voice object offsets used for the key are from sample-loop.md and not checked in this
   release's code yet.
 

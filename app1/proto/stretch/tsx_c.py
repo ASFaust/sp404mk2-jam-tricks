@@ -16,7 +16,7 @@ from fwmodel import rate_q14
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SO = os.path.join(HERE, "work", "tsx_host.so")
-SRC = [os.path.join(ROOT, "payload", f) for f in ("tsx.c",)]
+SRC = [os.path.join(ROOT, "payload", f) for f in ("tsx.c", "tcache.c")]
 
 RING = 0x2800
 BLOCK = 0x800
@@ -28,7 +28,7 @@ RING_L, RING_R = 0x40, 0xA0A0
 
 def _build():
     if os.path.exists(SO) and all(os.path.getmtime(SO) > os.path.getmtime(s) for s in SRC
-                                  + [os.path.join(ROOT, "payload", "tsx.h")]):
+                                  + [os.path.join(ROOT, "payload", h) for h in ("tsx.h", "tcache.h")]):
         return
     os.makedirs(os.path.dirname(SO), exist_ok=True)
     subprocess.run(["gcc", "-O2", "-DTSX_HOST", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror",

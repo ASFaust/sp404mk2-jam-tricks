@@ -541,6 +541,29 @@ live. Recording saves it at the end of every `tsx_run` call; a list that runs ou
 - Size: 35–242 splices for 4 s of note, so 0.5–4 KB per 4 s at 16 bytes a record.
 - Speed (the whole PC harness, 4 s of the gliding voice): +12 live 24.3 ms, replay 7.3 ms; +3.5 9.4 / 6.4 ms.
 
+**Steps 2-4 built (2026-12-18, PC and build only; not on the device yet):**
+- `tcache.c`: the arena is AUDIO_RAM (header at its start, then 8 KB slots: 383 notes of ~500 splices,
+  i.e. 8-40 s each; a longer note replays its list and goes on live). A key match returns the slot's list,
+  else the least recently used slot that no voice holds (`in_use` scans the 32 `g_stretch_state`
+  entries for our marker and that list) is cleared for recording; with every slot held, NULL (live only).
+- The key (`list_for` in `tsx.c`, at a voice's start): the pad (voice `+0x14274`; the stretcher is at
+  voice `+0x140`), `rate_q14`, the time ratio, channels, a hash of the pad's 0xAC-byte record
+  (`g_pad_store + 0xD0 + pad × 0xAC`, as `Pad_ReadParams` reads it: sample, START, END, LOOP, mode, also
+  level and envelope, so changing those starts a new list) and a hash of the first 64 source samples in
+  the ring (the audio itself: a resampled pad never matches its old lists). FNV-1a with seed `0x6A09E667`
+  (FNV's own basis looks like a Roland address to the build's check).
+- A voice whose rate or ratio changes while it plays (pitch bend, BPM sync) drops its list: the
+  prefix it recorded stays valid for the next note that starts alike.
+- Two voices of the same note share a list; one may extend it while the other replays. Both run in
+  SMPL_TASK one after the other, and the planning is deterministic for the same input, so what one
+  appends is what the other would decide.
+- `vari4-stretch` sets `tcache_on` and `audio_ram`: skip-back keeps about 4.5 of its 7.25 MB (in the
+  patch's warning). The build's address check now treats AUDIO_RAM as ours.
+- `test_tcache.py` also tests `tcache.c` (5 slots): hits, LRU order, held slots never replaced, NULL
+  when all are held.
+- Device: the CPU meter with 8+ chromatic Plus notes, first time and again; notes sound the same the
+  second time; skip-back and the looper with the shorter buffer; a resampled pad.
+
 ## Key functions
 
 | Address | Name | What it does |

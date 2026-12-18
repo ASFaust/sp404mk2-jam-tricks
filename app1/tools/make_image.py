@@ -195,6 +195,8 @@ def vari4_stretch(sym):
                   len(VARI_RESTART_ORIGINAL)),
          "PadStore_Set, pad param 0x70 with new VARI bits: stop + re-trigger the pad's voices -> "
          "hook_vari_changed (switch them in place, app1/payload/vari.c)"),
+        (sym["tcache_on"], b"\0", b"\1",
+         "payload flag tcache_on: Plus keeps each note's splice decisions in AUDIO_RAM (tcache.c)"),
     ]
 
 
@@ -218,7 +220,8 @@ ORIGINAL_WHEEL = bytes.fromhex(  # 0x800F8268..0x800F82C3 in Roland's image
     "0209")
 
 VARI4_WARNING = ("Pads set to the new VARI value play like 'Backing' (with a longer splice) "
-                 "on an SP-404MKII without this patch.")
+                 "on an SP-404MKII without this patch. Skip-back keeps about 4.5 of its 7.25 MB "
+                 "(3 MB go to the stretcher's cache of splice decisions).")
 
 
 # Pad_Trigger, chromatic notes (both Voice_Start paths): Roland sets the voice's PITCH to the
@@ -548,7 +551,7 @@ PATCHES = [
           "docs/app1/topics/tuner.md", rx_meter, experimental=True, payload=True, diagnostic=True),
     Patch("vari4-stretch", "Time stretch: a 4th VARI option with a better stretcher",
           "docs/app1/topics/time-stretch.md", vari4_stretch,
-          experimental=True, payload=True, warning=VARI4_WARNING),
+          experimental=True, payload=True, warning=VARI4_WARNING, audio_ram=True),
     Patch("tuner", "Tuner: BANK A + BANK B shows the pitch of the mix",
           "docs/app1/topics/tuner.md", tuner, experimental=True, group="tuner", payload=True),
     Patch("tuner-probes", "Tuner + probes: VALUE press on the tuner cycles input probe, sample probe",
@@ -613,7 +616,8 @@ def build_payload(log):
 
 # Roland's memory that the payload may reach only through its import table (imports.h), so
 # the web patcher can move every address: SDRAM below the payload, and DTCM/OCRAM.
-ROLAND_RANGES = ((0x80000000, PAYLOAD_RAM), (0x20000000, 0x202C0000))
+# AUDIO_RAM (up to PAYLOAD_RAM) is ours where a patch takes it, at the same address in every release
+ROLAND_RANGES = ((0x80000000, AUDIO_RAM), (0x20000000, 0x202C0000))
 
 
 def movw_movt_imm(h1, h2):

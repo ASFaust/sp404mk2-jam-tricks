@@ -69,6 +69,7 @@
     X(Pad_Trigger_pitch_calls_hi,   0x800D745B) \
     /* voices and time stretch (chrom.c, vari.c, tsx.c, hooks.S) */ \
     X(g_voice_slots,                0x202AE1A0) /* 32 slots of 0x58 bytes */ \
+    X(g_stretch_state,              0x2023F000) /* StretchState per voice, 0x328 bytes each (OCRAM) */ \
     X(Voice_Release,                0x800D5E79) \
     X(Voice_SetParam,               0x800A2C99) \
     X(Voice_SetParam_cont,          0x800A2CA1) /* after the 8 bytes chrom-voices replaces */ \
