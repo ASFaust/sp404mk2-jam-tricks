@@ -50,6 +50,8 @@ Device: round 2 and the fixes of `903b52b`/`d1070dd` work ("works beautifully").
    hooked at its entry; after Roland's values, Vamp's page sets the five through `Key_Light` (`0x800D4910`):
    selected track full, others with notes half (`0x60`), muted ones mode 2 (Roland's F-J mode, probably
    blinking), empty dim. Device: whether 0x60 shows as half and mode 2 blinks; the lights after leaving.
+   Changed 2026-12-18 (the user): only while SHIFT is held (on Vamp's page and the chromatic page); without
+   SHIFT they show the sample bank as Roland's do.
 5. ~~**Chromatic page in Vamp:**~~ Built 2026-12-18 (build only): the wheel bends (25 cents a detent,
    ±2 semitones, through FINE; glides back 0.3 s after the last detent: a proposal), CTRL 1 scrolls the
    keys (absolute), CTRL 2, 3 nothing; SHIFT/ROLL/REMAIN + wheel stay Roland's. Device: how the bend

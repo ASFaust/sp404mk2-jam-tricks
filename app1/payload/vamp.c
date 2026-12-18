@@ -120,9 +120,20 @@ void vamp_capture(const uint8_t *e)
    Levels and modes from Roland's: 0x1F dim, 0xFF full; mode 1 lit, 2 as for banks F-J. */
 #define Key_Light ((void (*)(int, int, int))IMP(Key_Light))
 extern const struct cpage vamp_page;
+static int chrom_page_ours(void);
+
+/* The pages where SHIFT + BANK picks a track: Vamp's and the chromatic one */
+static int tracks_page(void)
+{
+    return cpage_current() == &vamp_page || chrom_page_ours();
+}
+
+/* hooks.S hook_bank_lights, after Roland's: while SHIFT is held, the BANK keys show the tracks
+   (SHIFT + BANK picks them); otherwise Roland's sample banks stay. */
 void vamp_bank_lights(void)
 {
-    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop || cpage_current() != &vamp_page)
+    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop || !tracks_page()
+            || !Key_IsHeld(KEY_SHIFT))
         return;
     for (int k = 0; k < TRACKS; k++) {
         int notes = V->looping && V->tracks[k].n > 0, mode = 0, level = 0x1F;
@@ -213,6 +224,11 @@ void vamp_panel_tick(void)
         bend_tick();
     if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
         return;
+    int lit = Key_IsHeld(KEY_SHIFT) && tracks_page();
+    if (lit != V->shift_lit) {          /* SHIFT pressed or let go: Roland redraws the BANK keys, */
+        V->shift_lit = (uint8_t)lit;    /* and hook_bank_lights puts the tracks over them or not */
+        REDRAW_FLAGS |= 8;
+    }
     int page = UI_GetCurrentPage();
     if (page != PAGE_TOP)
         SHOWN = 1;

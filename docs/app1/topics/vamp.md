@@ -185,7 +185,9 @@ Gaps, with proposals:
   page used to drop every key it didn't use.
 - **BANK lights:** `BankLights` (`0x8002A7C8`) sets the five BANK LEDs whenever bit 3 of `g_redraw_flags` is
   set, through `Key_Light` (`0x800D4910`, key, mode, level: 0x1F dim, 0xFF full; mode 1 lit, 2 Roland's F-J,
-  probably blinking; it sends only a change). Hooked at its entry; on Vamp's page our values follow Roland's:
+  probably blinking; it sends only a change). Hooked at its entry; while SHIFT is held on Vamp's page or the
+  chromatic page (where SHIFT + BANK picks a track), our values follow Roland's (the user's wish: the sample
+  banks otherwise). The panel tick sets bit 3 when SHIFT goes down or up, so Roland redraws them:
   the selected track full, other tracks with notes half (0x60), muted ones in mode 2, empty ones dim. A
   proposal; device: how 0x60 and mode 2 look.
 - **The chromatic page in Vamp:** the VALUE wheel bends: 25 cents a detent, up to ±2 semitones, through FINE
