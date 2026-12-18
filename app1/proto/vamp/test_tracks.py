@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tracks on the SP's C code: SHIFT + BANK selects one (an empty one is a one-part loop on the grid of the
-first), they play together, mute, DEL clears one, SHIFT + DEL all; undo brings them back.
+first), they play together, mute, DEL + BANK clears one, DEL + SHIFT all, DEL + pad deletes that pad's
+notes from the selected track; undo brings them back. START/END: the listener forgets what it heard.
 
     python3 app1/proto/vamp/test_tracks.py
 """
@@ -34,6 +35,17 @@ def main():
                  {0: AX, 1: sorted(A + X + Y)}, 6)
     bad += check("back to A: what is played goes to A", TWO + [(4, ("track", 0)), (5, Y)],
                  {0: sorted(A + X + Y)}, 6)
+    bad += check("DEL + BANK A while on B: B alone", TWO + [(4, ("clear_track", 0))], {0: X}, 5)
+    bad += check("DEL + BANK A, undo: both", TWO + [(4, ("clear_track", 0)), (5, "undo")], {0: AX}, 6)
+    bad += check("DEL + BANK C (empty): both stay", TWO + [(4, ("clear_track", 2))], {0: AX}, 5)
+    bad += check("DEL + pad 60 on B", TWO + [(4, ("delete", 60))], {0: sorted(A + X[1:])}, 5)
+    bad += check("DEL + pad 51 on B: A keeps its 51s", TWO + [(4, ("delete", 51))], {0: AX}, 5)
+    bad += check("DEL + pad 51 on A", TWO + [(4, ("track", 0)), (5, ("delete", 51))],
+                 {0: sorted([n for n in A if n[1] != 51] + X)}, 6)
+    bad += check("DEL + pad, undo", TWO + [(4, ("delete", 60)), (5, "undo")], {0: AX}, 6)
+    bad += check("START/END mid-riff: no loop from it", [(0, A), (1, A), (1, ("forget",))], {0: []}, 2)
+    bad += check("START/END, then the riff twice: loops", [(0, A), (1, ("forget",)), (2, A), (3, A)],
+                 {0: A}, 4)
     return bad
 
 

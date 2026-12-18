@@ -36,8 +36,10 @@ void host_rec(void) { V->rec_asked++; }
 void host_swing(int s) { V->want_swing = s; }
 void host_double(void) { V->double_asked++; }
 void host_undo(void) { V->undo_asked++; }
-void host_clear(void) { V->cmd_clear = 1; }
-void host_clear_all(void) { V->cmd_clear = 2; }
+void host_clear(void) { V->cmd_clear = 1 + V->track; }
+void host_clear_track(int k) { V->cmd_clear = 1 + k; }
+void host_clear_all(void) { V->cmd_clear = CLEAR_ALL; }
+void host_forget(void) { V->forget_asked++; }
 void host_track(int k) { V->want_track = k; }
 void host_mute(int bits) { V->muted = bits; }
 int host_track_n(int k) { return V->tracks[k].n; }
@@ -109,6 +111,15 @@ class CVamp:
 
     def clear_all(self, now):
         lib.host_clear_all()
+
+    def clear_track(self, now, k):          # DEL + BANK
+        lib.host_clear_track(k)
+
+    def delete(self, now, pitch):           # DEL + pad: the notes of that key leave the selected track
+        return lib.vamp_delete_key(5, pitch)
+
+    def forget(self, now):                  # START/END
+        lib.host_forget()
 
     def track(self, now, k):
         lib.host_track(k)

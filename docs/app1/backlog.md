@@ -11,17 +11,11 @@ Started 2026-12-18. Branch `web-resolver`, commits local, not pushed.
 
 The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has the details).
 
-1. **DEL as a held button, START/END resets the listener.** *In progress.*
-   - Done: key codes found in Roland's key name table (`0x802E7458`): SUB PAD `0x13`,
-     START/END `0x17`, MARK `0x19`, RESAMPLE `0x1C`, BUS FX `0x10`, REMAIN `0x24`; page.h fixed
-     (GATE/REVERSE had been swapped; commit `8550f43`).
-   - Plan: DEL + BANK clears that track (`cmd_clear` = 1 + track); DEL + SHIFT and SHIFT + DEL
-     clear all; DEL alone does nothing. DEL + pad deletes that pad's notes (on the chromatic page:
-     that note) from the active track, one undo step each: on Vamp's page through a mailbox (the
-     pad doesn't sound); on the chromatic page in `vamp_capture` (SMPL_TASK), where the pad still
-     sounds. START/END: `forget_asked`, the engine's `forget()` (heard notes, plan, found). Same
-     keys on the chromatic page through `vamp_chrom_key`.
-   - Device: does Roland's chromatic page do anything with DEL + pad?
+1. ~~**DEL as a held button, START/END resets the listener.**~~ Built 2026-12-18, PC tests
+   (`test_tracks.py`: DEL + BANK, DEL + pad, undo, START/END mid-riff with its negative control).
+   Key codes from Roland's key name table (`8550f43`). Device: Roland's chromatic page with DEL
+   held + pad (its own behaviour, if any, still runs); the pad numbering on Vamp's page
+   (bank × 16 + pad, as the note capture counts).
 2. **Knobs per track state.** Empty track: CTRL 1 hint, CTRL 2 grid, CTRL 3 strength, VALUE
    wheel record mode. Track with notes: CTRL 1 swing, CTRL 2 grid, CTRL 3 strength, wheel selects
    a part. Swing, grid and strength per track. Grid values from Roland's quantize list (REC

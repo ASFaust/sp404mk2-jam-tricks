@@ -59,6 +59,8 @@ void vamp_reset(int flush)
     V->rec_done = V->rec_asked;
     V->undo_done = V->undo_asked;
     V->edit_done = V->edit_asked;
+    V->forget_done = V->forget_asked;
+    V->del_done = V->del_asked;
     V->take_open = 0;
 }
 
@@ -656,16 +658,19 @@ static void forget(void)
     V->plan_asked++;
 }
 
-/* DEL: the selected track (1) or all of them and the tempo (2, SHIFT + DEL). Undo brings them back.
-   Without notes left anywhere, Vamp listens again. */
+/* DEL + BANK clears that track (cmd_clear = 1 + track), DEL + SHIFT all of them and the tempo
+   (CLEAR_ALL). Undo brings them back. Without notes left anywhere, Vamp listens again. */
 static void clear(int32_t now)
 {
-    int all = V->cmd_clear == 2, others = 0, saved = 0;
+    int all = V->cmd_clear == CLEAR_ALL, which = V->cmd_clear - 1, others = 0, saved = 0;
+    V->cmd_clear = 0;
+    if (!all && (which < 0 || which >= TRACKS))
+        return;
     for (int k = 0; k < TRACKS; k++) {
         const struct vtrack *tr = &V->tracks[k];
         if (!V->looping || (tr->n == 0 && tr->cells == 1))
             continue;
-        if (k == V->track || all) {
+        if (k == which || all) {
             int keep = V->track;
             V->track = (uint8_t)k;
             vamp_undo_save();
@@ -683,11 +688,44 @@ static void clear(int32_t now)
             V->track = V->want_track = (uint8_t)keep;
         return;
     }
-    V->cmd_clear = 0;
-    vamp_track_empty(V->track);
-    V->take_open = 0;
-    V->held_n = 0;
+    vamp_track_empty(which);
+    if (which == V->track) {
+        V->take_open = 0;
+        V->held_n = 0;
+    }
     (void)now;
+}
+
+/* DEL + pad: every note of that pad (on the chromatic page: of that note) leaves the selected
+   track, as one undo step. Notes still held keep their place. Returns how many went. */
+int vamp_delete_key(int pad, int note)
+{
+    if (!V->looping)
+        return 0;
+    int hit = 0;
+    for (int i = 0; i < T->n; i++)
+        hit += same_key(T->notes[i].pad, T->notes[i].note, pad, note);
+    if (!hit)
+        return 0;
+    vamp_undo_save();
+    for (int k = 0; k < V->held_n; k++) {      /* their indices after the deletion (counted, not */
+        int j = V->held[k].i, gone = 0;         /* in an array: SMPL_TASK's stack is Roland's) */
+        if (j < 0)
+            continue;
+        for (int i = 0; i < j; i++)
+            gone += same_key(T->notes[i].pad, T->notes[i].note, pad, note);
+        V->held[k].i = (int16_t)(same_key(T->notes[j].pad, T->notes[j].note, pad, note) ? -1 : j - gone);
+    }
+    int n = 0;
+    for (int i = 0; i < T->n; i++)
+        if (!same_key(T->notes[i].pad, T->notes[i].note, pad, note))
+            T->notes[n++] = T->notes[i];
+    T->n = n;
+    T->full = 0;
+    V->take_open = 0;
+    V->bare = 0;
+    silence(pad, note);
+    return hit;
 }
 
 /* SHIFT + BANK. An empty track is already a loop of one part on the common grid. */
@@ -734,6 +772,15 @@ void vamp_tick_engine(int32_t now)
         }
     if (V->cmd_clear)
         clear(now);
+    if (V->forget_done != V->forget_asked) {
+        V->forget_done = V->forget_asked;
+        forget();
+        V->take_open = 0;
+    }
+    if (V->del_done != V->del_asked) {
+        V->del_done = V->del_asked;
+        vamp_delete_key(V->del_pad, V->del_note);
+    }
     if (V->want_track != V->track)
         select_track(V->want_track);
     settings();

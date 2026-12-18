@@ -53,7 +53,11 @@ the last column.
 | BANK B + BANK C | Enter Vamp, from the normal screen, so a loop can also start with a beat. Like the [tuner](tuner.md) on A + B | yes | |
 | EXIT | "Save to pattern?"; EXIT again leaves without saving | yes | `q` |
 | REC | REC / REHEARSAL: is what you play recorded into the loop? | yes | `r` |
-| DEL | Clear: forget everything and listen from here on | proposed; the user also considered START/END | Enter |
+| DEL (held) + BANK A–E | Clear that track (built 2026-12-18, see "Tracks") | yes | Enter: selected track |
+| DEL + SHIFT, SHIFT + DEL | Clear all tracks and the tempo | yes | |
+| DEL + pad | Delete that pad's notes (on the chromatic page: that note) from the selected track | yes | |
+| DEL alone | Nothing | yes | |
+| START/END | Reset the listener: forget what it heard, the loop stays | yes | |
 | COPY | x2 | yes | `x` |
 | SHIFT + PATTERN SELECT | Undo (printed on the device); built, see "Undo" | yes | none |
 | REC SETTING | SINGLE / CHORD | yes | `c` |
@@ -175,7 +179,8 @@ Gaps, with proposals:
 
 Nothing below is built yet. Each step is tested on the PC, committed, and then the next one starts.
 
-1. **DEL becomes a held modifier; START/END resets the listener.** Hold DEL and press a button:
+1. ~~**DEL becomes a held modifier; START/END resets the listener.**~~ Built (2026-12-18), tested on the PC
+   only, see "Tracks". Hold DEL and press a button:
    - DEL + BANK A–E: clear that track (today DEL alone clears the selected track).
    - DEL + SHIFT: clear everything, as SHIFT + DEL does today.
    - DEL + pad: delete every note of that pad from the active track's bars. On the chromatic
@@ -247,9 +252,13 @@ Five tracks, A-E (UX question 8). Everything below that the doc left open is a *
   screen says PLAY INTO IT. The alternative, recognizing the riff with the tempo known, is still open.
 - All tracks share the tempo, the part length and the grid of the first loop; each has its own chain, so x2 and the
   sequence edit work on the selected track and tracks can differ in length (1 to 16 parts each).
-- **DEL** clears the selected track. If no other track has notes, Vamp listens afresh. **SHIFT + DEL** clears all of
-  them and the tempo. Undo brings back either, SHIFT + DEL's tracks with one press, and selects the track it
-  restored.
+- **DEL is held, not pressed** (2026-12-18, round 2): **DEL + BANK** clears that track (an empty one: pop-up
+  TRACK x IS EMPTY). If no other track has notes, Vamp listens afresh. **DEL + SHIFT** (or SHIFT + DEL) clears all
+  of them and the tempo. **DEL + pad** deletes every note of that pad from the selected track (on the chromatic page
+  a pad is a note, so that note); on Vamp's page the pad doesn't sound, on the chromatic page it does (Roland's
+  page plays it before Vamp sees it). Each is one undo step; undo selects the track it restored. DEL alone does
+  nothing. On both pages; on the chromatic page through `hook_chrom_on_key` and, for pads, the note capture.
+- **START/END** resets the listener: what it heard so far is forgotten (also the ONCE plan), the loop stays.
 - REC, QUANT and SWING act on all tracks; what is played goes into the selected one. A note played along with
   another track's note counts as new in the selected track.
 - **Screen**: the selected track's chain; at the bottom between BPM and REC OFF the five tracks, small: the selected

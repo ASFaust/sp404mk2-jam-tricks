@@ -32,6 +32,8 @@
 #define CURRENT_PAGE (*(volatile uint16_t *)IMP(g_current_page))
 #define REDRAW_FLAGS (*(volatile uint16_t *)IMP(g_redraw_flags))
 #define Popup_Show ((void (*)(const char *, uint32_t))IMP(Popup_Show))      /* copies the text */
+#define PadStore_Get ((int (*)(void *, int, int))IMP(PadStore_Get))
+#define PAD_STORE ((void *)IMP(g_pad_store))    /* value 0: the current bank 0..9 */
 #define SmplTask_OnEvent ((int (*)(void *, int))IMP(SmplTask_OnEvent))
 #define Task_SetBits ((int (*)(void *, uint32_t))IMP(Task_SetBits))
 #define SMPL_TASK ((void *)IMP(g_smpl_task))
@@ -102,6 +104,10 @@ void vamp_capture(const uint8_t *e)
     if (e[0] < 0x2F || e[0] >= 0x7F || e[2] > 1)    /* SUB PAD and others */
         return;
     int on = e[3] != 0xFF && e[3] != 0;
+    if (on && type != CAPTURED_MIDI && Key_IsHeld(KEY_DEL)) {  /* DEL + pad on the chromatic page */
+        vamp_delete_key(pad, note);
+        return;
+    }
     vamp_note(V->clock, on, pad, note, on ? e[3] : 0);
 }
 
@@ -174,15 +180,55 @@ static const char *undo(void)
     return "VAMP: UNDO";
 }
 
-/* DEL, COPY, REC and undo, the same on our page and on the chromatic page; SHIFT + DEL on ours */
-static const char *command(int key)
+static char *put(char *p, const char *s)
 {
-    if (Key_IsHeld(KEY_SHIFT))
+    while (*s)
+        *p++ = *s++;
+    return p;
+}
+
+/* DEL + BANK: that track. A pop-up text is built on the stack: Popup_Show copies it. */
+static const char *clear_track(int k, char *buf)
+{
+    const struct vtrack *tr = &V->tracks[k];
+    char *p = put(buf, "VAMP: TRACK ");
+    *p++ = (char)('A' + k);
+    if (!V->looping || (tr->n == 0 && tr->cells == 1)) {
+        *put(p, " IS EMPTY") = 0;
+        return buf;
+    }
+    V->cmd_clear = (uint8_t)(1 + k);
+    *put(p, " CLEARED") = 0;
+    return buf;
+}
+
+/* The keys Vamp takes, the same on our page and on the chromatic page. DEL is held, not pressed:
+   with BANK it clears that track, with SHIFT (either first) all of them, with a pad that pad's notes
+   (vamp_pad, vamp_capture); alone it does nothing. "" = taken, no pop-up. */
+static const char *command(int key, char *buf)
+{
+    if (Key_IsHeld(KEY_DEL) && key != KEY_DEL) {
+        if (key >= KEY_BANK_A && key <= KEY_BANK_E)
+            return clear_track(key - KEY_BANK_A, buf);
+        if (key == KEY_SHIFT) {
+            V->cmd_clear = CLEAR_ALL;
+            return "VAMP: ALL CLEARED";
+        }
+        return "";
+    }
+    if (Key_IsHeld(KEY_SHIFT)) {
+        if (key == KEY_DEL) {
+            V->cmd_clear = CLEAR_ALL;
+            return "VAMP: ALL CLEARED";
+        }
         return key == KEY_PATTERN_SELECT ? undo() : 0;
+    }
     switch (key) {
     case KEY_DEL:
-        V->cmd_clear = 1;
-        return "VAMP: TRACK CLEARED";
+        return "";
+    case KEY_START_END:
+        V->forget_asked++;
+        return "VAMP: LISTENER RESET";
     case KEY_COPY:
         if (!V->looping)
             return "VAMP: NO LOOP YET";
@@ -195,14 +241,20 @@ static const char *command(int key)
     return 0;
 }
 
+static void show(const char *text, int own_page)
+{
+    if (text && *text)
+        Popup_Show(own_page ? text + 6 : text, POPUP_MS);       /* without "VAMP: " on our page */
+}
+
 /* From hook_chrom_on_key (chrom.c); 1 = the key was for us */
 int vamp_chrom_key(int key)
 {
     if (!vamp_on || !vamp_ready)
         return 0;
-    const char *text = command(key);
-    if (text)
-        Popup_Show(text, POPUP_MS);
+    char buf[24];
+    const char *text = command(key, buf);
+    show(text, 0);
     return text != 0;
 }
 
@@ -309,13 +361,6 @@ static void vamp_tick(int ms)
         cpage_user_activity();          /* the page moves: the screen saver would draw over it */
         cpage_redraw();
     }
-}
-
-static char *put(char *p, const char *s)
-{
-    while (*s)
-        *p++ = *s++;
-    return p;
 }
 
 static char *put_int(char *p, uint32_t v)
@@ -618,11 +663,35 @@ static void vamp_draw(cpage_ctx *ctx)
         splash_draw(ctx, t);
 }
 
+/* DEL + pad on our page, to SMPL_TASK (vamp_delete_key); one at a time */
+static void delete_pad(int pad)
+{
+    int hit = 0;
+    if (V->looping)
+        for (int i = 0; i < T->n; i++)
+            hit |= T->notes[i].pad == pad && T->notes[i].note == PLAIN;
+    if (!hit) {
+        Popup_Show("NOTHING TO DELETE", POPUP_MS);
+        return;
+    }
+    if (V->del_done != V->del_asked)
+        return;
+    V->del_pad = (uint8_t)pad;
+    V->del_note = PLAIN;
+    V->del_asked++;
+    Popup_Show("PAD DELETED", POPUP_MS);
+}
+
 static int vamp_pad(void *page, int down, int pad, int velocity)
 {
     if (down && pad == PAD_CHROMATIC && Key_IsHeld(KEY_SHIFT)) {
         splash_end();
         UI_RequestPage(PAGE_CHROMATIC); /* Roland's pad code opens it only from a fixed list of pages */
+        return 1;
+    }
+    if (Key_IsHeld(KEY_DEL)) {          /* DEL + pad: its notes leave the track; it doesn't sound */
+        if (down && vamp_ready && pad >= 0 && pad < 16)
+            delete_pad(PadStore_Get(PAD_STORE, 0, 0) * 16 + pad);
         return 1;
     }
     Page_HandlePad(page, down, pad, velocity);
@@ -741,23 +810,24 @@ static int vamp_key_down(int key)
             return 1;
         }
     }
-    if (Key_IsHeld(KEY_SHIFT)) {
-        const char *text = command(key);
+    char buf[24];
+    if (Key_IsHeld(KEY_SHIFT) && !Key_IsHeld(KEY_DEL)) {
+        const char *text = command(key, buf);
         if (key >= KEY_BANK_A && key <= KEY_BANK_E)
             text = track_key(key - KEY_BANK_A);
-        else if (key == KEY_DEL) {      /* all tracks, and the tempo */
-            V->cmd_clear = 2;
-            text = "VAMP: ALL CLEARED";
-        }
-        if (text)
-            Popup_Show(text + 6, POPUP_MS);     /* without "VAMP: " on its own page */
+        show(text, 1);
         return 1;
     }
     if (key == KEY_PITCH_SPEED) {       /* Roland's panel, a page of its own; its EXIT comes back here */
         TopScreen_HandleKey(cpage_object(), 1, key);
         return 1;
     }
-    command(key);
+    int held_del = Key_IsHeld(KEY_DEL);
+    const char *text = command(key, buf);
+    if (held_del || key == KEY_DEL || key == KEY_START_END) {   /* the page shows the rest itself */
+        show(text, 1);
+        return 1;
+    }
     if (key == KEY_COPY && V->looping && (2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES))
         Popup_Show("LOOP IS FULL", POPUP_MS);
     if (key == KEY_REC_SETTING && vamp_ready) {

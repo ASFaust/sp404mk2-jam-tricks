@@ -72,7 +72,11 @@ struct vsearch {                        /* the panel task's search for that, don
 
 struct vamp {
     volatile int32_t clock;
-    volatile uint8_t cmd_start, cmd_stop, cmd_clear;
+    volatile uint8_t cmd_start, cmd_stop, cmd_clear;  /* cmd_clear: 1 + track, or CLEAR_ALL */
+    volatile uint8_t forget_asked;      /* START/END: forget what the listener heard */
+    uint8_t forget_done;
+    volatile uint8_t del_asked, del_pad, del_note;  /* DEL + pad on Vamp's page (one at a time) */
+    uint8_t del_done;
     volatile uint8_t double_asked, rec_asked, undo_asked;  /* presses so far, written by the panel task */
     uint8_t double_done, rec_done, undo_done;       /* and how many of them are dealt with */
 
@@ -126,6 +130,7 @@ struct vamp {
 };
 
 #define T (&V->tracks[V->track])        /* the selected track */
+#define CLEAR_ALL 0x80                  /* cmd_clear: every track and the tempo */
 
 #ifdef VAMP_HOST
 extern struct vamp vamp_state;
@@ -138,6 +143,7 @@ _Static_assert(sizeof(struct vamp) <= VAMP_LOOP_RAM_SIZE, "struct vamp doesn't f
 
 /* vamp_engine.c; call from SMPL_TASK only */
 void vamp_reset(int flush);             /* flush: end the notes that are sounding */
+int vamp_delete_key(int pad, int note);  /* DEL + pad: its notes leave the selected track */
 void vamp_note(int32_t t, int on, int pad, int note, int vel);
 void vamp_double(int32_t now);
 void vamp_tick_engine(int32_t now);
