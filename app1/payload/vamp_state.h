@@ -88,6 +88,9 @@ struct vamp {
     volatile int32_t rest_t;
     volatile uint8_t double_asked, rec_asked, undo_asked;  /* presses so far, written by the panel task */
     uint8_t double_done, rec_done, undo_done;       /* and how many of them are dealt with */
+    volatile uint8_t pause_asked;       /* SHIFT + HOLD presses (panel task) */
+    uint8_t pause_done, paused;         /* paused: the loop stands still at paused_at (SMPL_TASK's) */
+    int32_t paused_at;
 
     /* settings; kept when the loop is cleared. want_*: from the knobs, the others in use */
     volatile uint8_t want_once, want_meter, want_quant, chords;
@@ -170,6 +173,11 @@ _Static_assert(sizeof(struct vamp) <= VAMP_LOOP_RAM_SIZE, "struct vamp doesn't f
 
 /* The selected track listens for its riff: before the first loop, and on an empty track of one part
    while others loop (it gets its own length, on the running beat). */
+/* The loop's time: the clock, or where it stopped while paused */
+static inline int32_t vamp_loop_now(void)
+{
+    return V->paused ? V->paused_at : V->clock;
+}
 static inline int vamp_listening(void)
 {
     return !V->looping || (T->n == 0 && T->cells == 1);

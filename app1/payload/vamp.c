@@ -116,7 +116,8 @@ void vamp_capture(const uint8_t *e)
         vamp_delete_key(pad, note);
         return;
     }
-    vamp_note(V->clock, on, pad, note, on ? e[3] : 0);
+    if (!V->paused)                     /* paused: pads just play, nothing goes into the loop */
+        vamp_note(V->clock, on, pad, note, on ? e[3] : 0);
 }
 
 /* hooks.S hook_bank_lights, after Roland has set the BANK LEDs (panel task). On Vamp's page they are
@@ -157,7 +158,7 @@ int vamp_sub_pad(int velocity)
 {
     if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
         return 0;
-    if (!vamp_listening() || V->once != MODE_RESTS || !V->recording)
+    if (!vamp_listening() || V->once != MODE_RESTS || !V->recording || V->paused)
         return 0;
     if (velocity) {
         vamp_note(V->clock, 1, PAD_REST, PLAIN, 1);
@@ -309,6 +310,13 @@ static const char *command(int key, char *buf)
             V->cmd_clear = CLEAR_ALL;
             redraw_all();
             return "VAMP: ALL CLEARED";
+        }
+        if (key == KEY_HOLD) {          /* "PAUSE" on the panel: Vamp's loop, not Roland's */
+            if (!V->looping)
+                return "VAMP: NO LOOP YET";
+            V->pause_asked++;
+            redraw_all();
+            return V->paused ? "VAMP: PLAY" : "VAMP: PAUSE";
         }
         return key == KEY_PATTERN_SELECT ? undo() : 0;
     }
@@ -544,8 +552,8 @@ static void vamp_tick(int ms)
         V->sel_on = V->menu = 0;
     else if (V->sel >= cells)
         V->sel = (uint8_t)(cells - 1);
-    int32_t now = V->clock;
-    uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
+    int32_t now = vamp_loop_now();
+    uint32_t sum = 2 * V->paused + 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
     sum = sum * 31 + V->want_swing * 2u + V->want_grid * 256u + (V->looping && T->n == 0);
     sum = sum * 31 + V->chords * 2u + (Key_IsHeld(KEY_SHIFT) != 0) + 4u * (uint32_t)toast_on();     /* SHIFT: the second knob page */
     sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
@@ -634,7 +642,7 @@ static void draw_settings(cpage_ctx *ctx)
 
 static void draw_loop(cpage_ctx *ctx, int cells)
 {
-    int32_t now = V->clock;
+    int32_t now = vamp_loop_now();
     int pass = vamp_pass(now), cell = (pass - T->first) % cells;
     if (cell < 0)
         cell += cells;
@@ -742,7 +750,7 @@ static void draw_menu(cpage_ctx *ctx)
 
 static int playing_part(int cells)
 {
-    int cell = (vamp_pass(V->clock) - T->first) % cells;
+    int cell = (vamp_pass(vamp_loop_now()) - T->first) % cells;
     return cell < 0 ? cell + cells : cell;
 }
 
@@ -899,7 +907,7 @@ static uint32_t chrom_title(void)
         return 0;
     if (cells == 1 && V->tracks[k].n == 0)
         return 1u << 30 | (uint32_t)k << 16;        /* listening: just the track */
-    int cell = (vamp_pass(V->clock) - V->tracks[k].first) % cells;
+    int cell = (vamp_pass(vamp_loop_now()) - V->tracks[k].first) % cells;
     if (cell < 0)
         cell += cells;
     return 1u << 31 | (uint32_t)k << 16 | (uint32_t)cell << 8 | (uint32_t)cells;
@@ -996,6 +1004,8 @@ static void vamp_draw(cpage_ctx *ctx)
                 *q = 0;
                 gfx_text_right(ctx, GFX_W - 1, 58, len);
             }
+            else if (V->paused)
+                gfx_text_right(ctx, GFX_W - 1, 58, "PAUSED");
             else if (!V->recording)
                 gfx_text_right(ctx, GFX_W - 1, 58, "REC OFF");
             draw_tracks(ctx);

@@ -8,8 +8,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAYLOAD = os.path.join(HERE, "..", "payload")
 BASE = 0x83FD0000                       # ram.h VAMP_LOOP_RAM
-FIELDS = ["clock", "looping", "recording", "track", "want_once", "muted", "heard_n", "tracks"]
-TRACK_FIELDS = ["n", "cells", "length"]
+FIELDS = ["clock", "paused", "looping", "recording", "track", "want_once", "muted", "heard_n", "tracks"]
+TRACK_FIELDS = ["n", "cells", "length", "t0"]
 
 
 def layout():

@@ -889,6 +889,30 @@ static void settings(void)
     }
 }
 
+/* SHIFT + HOLD ("PAUSE" on the panel): the loop stops where it is, its notes go off; again, and it
+   goes on from there: every track's beat 1 moves by the time it stood. */
+static void pause_toggle(int32_t now)
+{
+    if (!V->paused) {
+        if (!V->looping)
+            return;
+        while (V->offs_n) {
+            int pad = V->offs[V->offs_n - 1].pad, note = V->offs[V->offs_n - 1].note;
+            off_remove(V->offs_n - 1);
+            vamp_send(0, pad, note, 0);
+        }
+        V->paused_at = now;
+        V->paused = 1;
+        return;
+    }
+    int32_t d = now - V->paused_at;
+    for (int k = 0; k < TRACKS; k++)
+        V->tracks[k].t0 += d;
+    V->anchor += d;
+    V->along = LONG_AGO;                /* nobody to wait for */
+    V->paused = 0;
+}
+
 void vamp_tick_engine(int32_t now)
 {
     for (int i = V->offs_n - 1; i >= 0; i--)
@@ -897,6 +921,14 @@ void vamp_tick_engine(int32_t now)
             off_remove(i);
             vamp_send(0, pad, note, 0);
         }
+    while (V->pause_done != V->pause_asked) {
+        V->pause_done++;
+        pause_toggle(now);
+    }
+    if (V->paused && !V->looping)       /* cleared while paused */
+        V->paused = 0;
+    if (V->paused)
+        now = V->paused_at;             /* edits, x2, undo: at the stopped position */
     if (V->cmd_clear)
         clear(now);
     if (V->forget_done != V->forget_asked) {
@@ -960,6 +992,6 @@ void vamp_tick_engine(int32_t now)
     if (!listening && V->bare && V->plan_for == V->plan_asked && V->plan.beats
             && absi(V->plan.length - T->length) > T->beats)     /* the hint changed (T: rounded to beats) */
         start_once(T->t0 + vamp_pass(now + TK(0.15f)) * T->length, now, TK(0.02f));
-    if (V->looping)
+    if (V->looping && !V->paused)
         play(now);
 }

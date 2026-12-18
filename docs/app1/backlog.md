@@ -180,7 +180,9 @@ Everything from 2026-12-17/18 night and since, tested on the PC only:
 3. **Fuzz test in the emulator:** random keys, combos, pads; after each step check the page is
    Vamp's or an allowed one, the screen isn't blank past a pop-up, the loop runs.
 4. **Chromatic in Vamp on SHIFT + pad 4**, overriding Roland's chromatic page while in Vamp.
-5. **Pause** Vamp's playback (key to be chosen by the user).
+5. ~~**Pause**~~ on SHIFT + HOLD, as printed (the user): built 2026-12-18, emulator test `pause`.
+   Stops in place and goes on from there (every track's beat 1 moves by the pause). Mute needs no
+   building: Roland's bus mute silences Vamp's notes and the loop keeps time.
 6. **Tape looper** (the user, 2026-12-18): record the input into a loop in sync with Vamp, Vamp as a
    hybrid tape and pattern looper. Big; research first (memory, playback path). Feasible in
    principle: APP1 receives either the mix or the input alone (ROUTING), as skip-back and the

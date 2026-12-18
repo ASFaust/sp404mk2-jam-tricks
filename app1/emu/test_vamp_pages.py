@@ -184,7 +184,29 @@ def roland_off(u):
     back_to_vamp(u, base, "after the blocked keys")
 
 
+def pause(u):
+    """SHIFT + HOLD ("PAUSE" on the panel) stops Vamp's loop where it is; again, it goes on from there."""
+    vamp(u)
+    riff(u, ["1", "2", "3", "2", "5", "2", "3", "2"])
+    u.wait(1.5)
+    check(vamp_u8(u, "looping") == 1, "no loop to pause")
+    n = track_n(u)
+    t0 = u.u32(BASE + L["tracks"] + L["track_t0"])
+    u.combo("SHIFT", "HOLD", after=0.5)
+    check(u.page() == VAMP, "SHIFT + HOLD: page %d, not Vamp's" % u.page())
+    check(vamp_u8(u, "paused") == 1, "SHIFT + HOLD didn't pause")
+    u.wait(2.5)                                 # the pop-up gone
+    check(any("#" in r[90:] for r in u.screen()[56:64]), "no PAUSED on the screen")
+    u.pad("4")                                  # played while paused: not recorded
+    u.combo("SHIFT", "HOLD", after=0.5)
+    check(vamp_u8(u, "paused") == 0, "SHIFT + HOLD again didn't go on")
+    t1 = u.u32(BASE + L["tracks"] + L["track_t0"])
+    check(t1 != t0, "the loop's beat 1 didn't move over the pause")
+    check(vamp_u8(u, "looping") == 1 and track_n(u) == n, "the loop changed over the pause (%d notes, %d before)" % (track_n(u), n))
+
+
 TESTS = {
+    "pause": pause,
     "roland_off": roland_off,
     "loop": loop_forms,
     "pitch_speed": roland_page_and_back("PITCH/SPEED", 4),

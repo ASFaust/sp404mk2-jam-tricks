@@ -60,6 +60,7 @@ the last column.
 | START/END | Nothing yet (round 5: to become Roland's START/END page) | yes | |
 | COPY | x2 | yes | `x` |
 | SHIFT + PATTERN SELECT | Undo (printed on the device); built, see "Undo" | yes | none |
+| SHIFT + HOLD | Pause (printed on the device): the loop stops where it is, its notes go off, the page shows PAUSED; again, it goes on from that spot. Pads still play while paused, nothing is recorded. Built 2026-12-18, emulator-tested | yes | VAMP: PAUSE / PLAY |
 | REC SETTING | SINGLE / CHORD | yes | `c` |
 | CTRL 1 | Empty track: hint AUTO, 4/4, 3/4. With notes: SWING of the selected track (built, see "Swing") | yes | `m` |
 | CTRL 2 | REC: SINGLE / CHORD, as REC SETTING (since 2026-12-18 round 4, the user's wish) | yes | |
