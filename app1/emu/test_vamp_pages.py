@@ -147,6 +147,11 @@ def chromatic_and_back(u):
     u.key("SHIFT", False)
     u.wait(1.5)
     check(u.page() == CHROMATIC, "SHIFT + pad 4: page %d, not the chromatic page" % u.page())
+    corner = []                         # Vamp's counter, bottom right: there in every frame
+    for _ in range(30):
+        corner.append(sum(r[90:].count("#") for r in u.screen()[49:64]))
+        u.wait(0.05)
+    check(min(corner) > 10 and len(set(corner)) == 1, "the chromatic page's VAMP text flickers: %s" % corner)
     u.press("EXIT")
     back_to_vamp(u, base, "chromatic, EXIT")
 
