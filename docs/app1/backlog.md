@@ -5,7 +5,7 @@ commit, then mark it here and start the next. Details live in the topic notes; t
 what is next and where each thing stands. "PC" means tested offline only; nothing counts as
 tested on the device until the user has tried it.
 
-Started 2026-12-18. Branch `web-resolver`, commits local, not pushed.
+Started 2026-12-18. Branch `web-resolver`; pushed on request (the website itself loads `main`).
 
 ## Now: Vamp, round 2
 
@@ -31,8 +31,10 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
    3 controls), shown as ONCE + RESTS. The riff ends at the first bar line with nothing on it; the
    loop starts there without a silent bar (its first notes up to ~0.1 s late, once). Device: SUB PAD
    reaches Vamp on both pages; how the late first notes feel.
-6. **Recording over a running beat**: free of its meter, only aligned; a new track uses the same
-   three record modes. Replaces "PLAY INTO IT".
+6. ~~**Recording over a running beat**~~ Built 2026-12-18, PC tests (`test_meters.py`: TWICE, 80 ms
+   late, ONCE, RESTS, a 4/4 control, undo; `test_tracks.py` reworked: B now plays its riff twice). Each
+   track has its own length, meter, grid and start; the tempo is shared and set by the first loop. A
+   new track starts on a beat of the running loop. Device: a 3/4 track over a 4/4 one, by ear.
 
 ## Next: Plus splice-decision cache
 

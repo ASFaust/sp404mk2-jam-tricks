@@ -237,7 +237,24 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
 6. **Recording over a running beat is free of its meter, only aligned.** The point of tracks is one
    track in 4/4 and one in 3/4. A new track is recognized with the same three record modes as the
    first loop (TWICE, ONCE, RESTS), with its own length and meter, and starts aligned to the running beat.
-   This replaces the "PLAY INTO IT" proposal below.
+   This replaces the "PLAY INTO IT" proposal below. **Built** (PC tests `test_meters.py`, `test_tracks.py`):
+   - The tempo is shared (`V->beat`, ticks per beat), the rest is each track's own: `length` (beats x
+     the tempo), `beats`, `parts` (steps per beat) and `t0`, in `struct vtrack`. Pass numbers, due
+     times and playback are per track, so a 3-beat track and a 4-beat track run side by side.
+   - An empty track of one part listens (`vamp_listening()`): the listening screen, the record mode on
+     the wheel, METER on CTRL 1. TWICE: the recognizer finds the riff freely, then its length is
+     rounded to whole beats of the tempo. ONCE and RESTS: the guess tries only the running beat.
+   - It starts on a beat of the running loop (`on_beat`, from `V->anchor`, a beat 1 of the first loop):
+     beat 1 of the new track is the beat nearest the riff's first beat, and its grid (steps per beat) is
+     fitted at that phase. The notes keep their timing relative to it (QUANT pulls them as usual).
+   - The first loop still sets the tempo. While no other track has notes, a take-over (or the METER
+     correction of a riff played ONCE) may change it; after that it is fixed.
+   - Undo of a track's take-over: the track listens again, the others play on. Switching to an empty
+     track, or clearing the selected one, makes the listener start afresh.
+   - x2 on an empty track still makes a chain of two empty parts on the selected track's grid, played
+     into as before (it doesn't listen, having more than one part).
+   - On the chromatic page a listening track reads `VAMP B`.
+   - Not done: the page doesn't show a track's meter (the parts show only its letters).
 
 After that, outside Vamp's controls: the Plus note cache ([time-stretch.md](time-stretch.md), "Note cache and
 Plus light"), using the 3 MB of audio RAM; later all 7.25 MB inside Vamp.
@@ -274,9 +291,10 @@ Five tracks, A-E (UX question 8). Everything below that the doc left open is a *
 - **The open case: an empty track while a tempo exists.** Proposal: it is already a loop of one part on the grid of
   the first loop, and what is played goes in at once, as over any loop (rule 2). Nothing is guessed: no recognition,
   ONCE and METER don't apply. For a longer track, x2 first (an empty part doubles too), or play and x2 later. The
-  screen says PLAY INTO IT. The alternative, recognizing the riff with the tempo known, is still open.
-- All tracks share the tempo, the part length and the grid of the first loop; each has its own chain, so x2 and the
-  sequence edit work on the selected track and tracks can differ in length (1 to 16 parts each).
+  screen says PLAY INTO IT. **Replaced 2026-12-18** (round 2, item 6): an empty track listens with the record
+  modes and gets its own meter on the running tempo.
+- All tracks share the tempo; since round 2, item 6, each has its own part length, meter and grid, and its own
+  chain, so x2 and the sequence edit work on the selected track (1 to 16 parts each).
 - **DEL is held, not pressed** (2026-12-18, round 2): **DEL + BANK** clears that track (an empty one: pop-up
   TRACK x IS EMPTY). If no other track has notes, Vamp listens afresh. **DEL + SHIFT** (or SHIFT + DEL) clears all
   of them and the tempo. **DEL + pad** deletes every note of that pad from the selected track (on the chromatic page

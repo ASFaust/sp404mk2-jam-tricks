@@ -312,7 +312,7 @@ static int find(int count)
 #define LONGEST 32.0f                   /* s; a longer riff is not for ONCE */
 
 /* Returns 1 when done; until then it must be called again with the same notes. */
-static int guess(const float *heard, int count, int hint, float released, struct vsearch *srch)
+static int guess(const float *heard, int count, int hint, float released, float fixed, struct vsearch *srch)
 {
     static const uint8_t PARTS[4] = {1, 2, 4, 3};
     static const float EXTRA[4] = {0, 0.839f, 2.148f, 1.656f};
@@ -338,7 +338,7 @@ static int guess(const float *heard, int count, int hint, float released, struct
     }
     float usual = gaps[g / 2], last = pos[n - 1];
     float finer = 1 + (0.02f / last < 0.01f ? 0.02f / last : 0.01f);
-    float beat = srch->beat == 0 ? 60 / 200.0f : srch->beat;
+    float beat = fixed > 0 ? fixed : srch->beat == 0 ? 60 / 200.0f : srch->beat;  /* fixed: another track's */
     for (int left = SLICE / n + 1; beat <= 60 / 55.0f; beat *= finer) {
         if (left-- == 0) {
             srch->beat = beat;
@@ -381,6 +381,8 @@ static int guess(const float *heard, int count, int hint, float released, struct
                 }
             }
         }
+        if (fixed > 0)
+            break;
     }
     return 1;
 }
@@ -388,7 +390,7 @@ static int guess(const float *heard, int count, int hint, float released, struct
 static void plan_poll(int32_t now)
 {
     uint32_t asked = V->plan_asked;
-    int n = V->heard_n, cells = V->looping;
+    int n = V->heard_n, cells = !vamp_listening();     /* cells: the bare riff is looping already */
     if (V->plan_for == asked || !n || (cells ? !V->bare : !V->once))
         return;
     float t[MAX_HIST];
@@ -407,7 +409,8 @@ static void plan_poll(int32_t now)
         srch->asked = asked;
         srch->beat = 0;
     }
-    if (!guess(t, n, V->meter, released, srch))
+    int32_t fixed = vamp_fixed_beat();
+    if (!guess(t, n, V->meter, released, fixed ? (float)fixed * (1.0f / TK_PER_S) : 0, srch))
         return;                         /* goes on at the next tick */
     srch->beat = 0;
     struct vplan p = srch->best;
@@ -429,7 +432,7 @@ void vamp_find_poll(int32_t now)
     }
     uint32_t count = V->heard_count;
     int n = V->heard_n;
-    if (V->looping || V->found_ready || count == V->looked_at || n < 2)
+    if (!vamp_listening() || V->found_ready || count == V->looked_at || n < 2)
         return;
     for (int i = 0; i < n; i++)
         V->copy[i] = V->heard[i];

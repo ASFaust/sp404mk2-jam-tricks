@@ -61,10 +61,10 @@ void vamp_undo_save(void)
     h.size = sizeof h + notes + 4;
     h.cells = T->cells;
     h.n = T->n;
-    h.length = V->length;
-    h.beats = V->beats;
-    h.parts = V->parts;
-    h.t0 = V->t0;
+    h.length = T->length;
+    h.beats = T->beats;
+    h.parts = T->parts;
+    h.t0 = T->t0;
     h.first = T->first;
     h.usual = T->usual;
     h.tol = T->tol;
@@ -146,10 +146,10 @@ static int undo_one(int32_t now, int *joined)
     V->plan_for = ++V->plan_asked;
     ring_get(at + sizeof h, T->notes, (uint32_t)h.n * sizeof(struct vnote));
     T->n = h.n;
-    V->length = h.length;
-    V->beats = h.beats;
-    V->parts = h.parts;
-    V->t0 = h.t0;
+    T->length = h.length;
+    T->beats = h.beats;
+    T->parts = h.parts;
+    T->t0 = h.t0;
     T->first = h.first;
     T->usual = h.usual;
     T->tol = h.tol;
@@ -167,6 +167,10 @@ static int undo_one(int32_t now, int *joined)
             if (k != V->track)
                 vamp_track_empty(k);
         V->looping = 1;
+    }
+    if (T->n && !vamp_fixed_beat()) {  /* nothing else plays: its tempo is the tempo */
+        V->beat = T->length / T->beats;
+        V->anchor = T->t0;
     }
     vamp_resync(now);                   /* the snapshot's pass marks are old */
     return 1;

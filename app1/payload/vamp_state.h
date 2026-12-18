@@ -44,6 +44,8 @@ struct vnote {                          /* a note of the loop */
    one without notes is empty and takes what is played into it. */
 struct vtrack {
     volatile int32_t cells;             /* parts in the chain */
+    int32_t length, beats, parts, t0;   /* its own: a part's length (beats x the tempo), its beats, steps
+                                           per beat; t0: a beat 1 of it, on a beat of the others */
     int32_t n, first;                   /* notes; the pass in which part 0 plays */
     int32_t usual, tol;                 /* usual and smallest spacing of its steps (take_over) */
     uint8_t quant, swing, grid;         /* its own: QUANT 0..100 %, SWING 50..75 %, GRID (GRID_*) */
@@ -108,9 +110,11 @@ struct vamp {
     volatile int32_t released;          /* when a pad last came up */
     volatile uint8_t bare;              /* the loop is still just the riff played ONCE */
 
-    /* the loop: its tempo and grid, the same for every track; looping 0: still listening */
+    /* the loop: the tempo is the same for every track, length and meter are each track's own;
+       looping 0: still listening for the first */
     volatile uint8_t looping;
-    int32_t length, beats, parts, t0;   /* length: of one part */
+    int32_t beat;                       /* the tempo: ticks per beat */
+    int32_t anchor;                     /* a beat 1 of the first loop: every track starts on its beats */
     int32_t lead, along;
     volatile uint8_t recording;
     volatile uint8_t track;             /* the selected one: T */
@@ -154,6 +158,21 @@ extern struct vamp vamp_state;
 _Static_assert(sizeof(struct vamp) <= VAMP_LOOP_RAM_SIZE, "struct vamp doesn't fit VAMP_LOOP_RAM");
 #endif
 
+/* The selected track listens for its riff: before the first loop, and on an empty track of one part
+   while others loop (it gets its own length, on the running beat). */
+static inline int vamp_listening(void)
+{
+    return !V->looping || (T->n == 0 && T->cells == 1);
+}
+/* The tempo a riff must keep: V->beat while another track has notes, else 0 (it sets the tempo) */
+static inline int32_t vamp_fixed_beat(void)
+{
+    for (int k = 0; V->looping && k < TRACKS; k++)
+        if (k != V->track && V->tracks[k].n)
+            return V->beat;
+    return 0;
+}
+
 /* vamp_engine.c; call from SMPL_TASK only */
 void vamp_reset(int flush);             /* flush: end the notes that are sounding */
 int vamp_delete_key(int pad, int note);  /* DEL + pad: its notes leave the selected track */
@@ -162,7 +181,7 @@ void vamp_double(int32_t now);
 void vamp_tick_engine(int32_t now);
 void vamp_defaults(void);               /* the settings at power-on */
 int32_t vamp_starts_in(int32_t now);    /* ONCE: time until the planned loop starts */
-int vamp_pass(int32_t now);             /* pass number, also for the display */
+int vamp_pass(int32_t now);             /* the selected track's pass number, also for the display */
 int32_t vamp_snap(int32_t raw, int finer);      /* where a note plays: QUANT and SWING */
 void vamp_resync(int32_t now);          /* after the notes changed: what is due now counts as played */
 int vamp_edit(int op, int cell, int dir, int32_t now);  /* sequence edit; 0: not possible */

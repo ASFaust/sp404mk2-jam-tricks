@@ -355,9 +355,9 @@ static void vamp_tick(int ms)
         sum = sum * 2 + (V->tracks[k].n != 0);
     if (cells) {
         int pass = vamp_pass(now);
-        sum = sum * 31 + (uint32_t)(now - V->t0 - pass * V->length) / (uint32_t)(V->length / 64 + 1);
+        sum = sum * 31 + (uint32_t)(now - T->t0 - pass * T->length) / (uint32_t)(T->length / 64 + 1);
         sum = sum * 31 + (uint32_t)pass;
-        sum = sum * 31 + (uint32_t)V->length;
+        sum = sum * 31 + (uint32_t)T->length;
         sum = sum * 31 + (uint32_t)T->cells * 4 + V->recording * 2u + T->full;
         for (int i = 0; i < T->cells; i++)
             sum = sum * 31 + T->letters[i];
@@ -450,8 +450,8 @@ static void draw_loop(cpage_ctx *ctx, int cells)
         else if (i == cell)
             gfx_fill(ctx, cx - line / 2, y + h + 1, cx - line / 2 + line - 1, y + h + (cells > 8 ? 1 : 2));
     }
-    int32_t into = now - V->t0 - pass * V->length;
-    int x = (int)((cell * 64 + into / (V->length / 64 + 1)) * GFX_W / (cells * 64));
+    int32_t into = now - T->t0 - pass * T->length;
+    int x = (int)((cell * 64 + into / (T->length / 64 + 1)) * GFX_W / (cells * 64));
     if (x > 0)                          /* how far the loop is */
         gfx_fill(ctx, 0, 54, x < GFX_W ? x - 1 : GFX_W - 1, 55);
 }
@@ -461,10 +461,10 @@ static void draw_listening(cpage_ctx *ctx)
 {
     char buf[16], *p = buf;
     int32_t now = V->clock;
-    int n = V->heard_n, beats = V->plan.beats, meter = V->plan.meter;
+    int n = V->heard_n, beats = V->plan.beats;
     int32_t length = V->plan.length;
     if (V->want_once == MODE_ONCE && n && beats > 0 && V->plan_for == V->plan_asked) {
-        int32_t beat = length / beats, left = V->heard[0].t + length + beat * meter - now;
+        int32_t beat = length / beats, left = vamp_starts_in(now);
         p = put(p, "IN ");
         p = put_int(p, left > 0 ? (uint32_t)(left / (beat + 1) + 1) : 0);
         *p = 0;
@@ -665,6 +665,8 @@ static uint32_t chrom_title(void)
     int k = V->track, cells = V->tracks[k].cells;   /* read once: SMPL_TASK may change them */
     if (cells < 1 || cells > MAX_CELLS)
         return 0;
+    if (cells == 1 && V->tracks[k].n == 0)
+        return 1u << 30 | (uint32_t)k << 16;        /* listening: just the track */
     int cell = (vamp_pass(V->clock) - V->tracks[k].first) % cells;
     if (cell < 0)
         cell += cells;
@@ -674,7 +676,10 @@ static uint32_t chrom_title(void)
 int vamp_chrom_title_text(uint32_t title, char *buf)    /* also for the PC preview */
 {
     char *p = put(buf, "VAMP");
-    if (title >> 31) {
+    if (title >> 30 == 1) {
+        *p++ = ' ';
+        *p++ = (char)('A' + (title >> 16 & 0xFF));
+    } else if (title >> 31) {
         *p++ = ' ';
         *p++ = (char)('A' + (title >> 16 & 0xFF));
         *p++ = ' ';
@@ -723,16 +728,14 @@ static void vamp_draw(cpage_ctx *ctx)
         /* read once: SMPL_TASK may clear the loop while we draw */
         int cells = V->looping ? T->cells : 0;
         if (cells) {
-            char buf[16], *p = put_int(buf, ((uint32_t)(60 * TK_PER_S) * (uint32_t)V->beats
-                                             + (uint32_t)V->length / 2) / (uint32_t)V->length);
+            uint32_t beat = (uint32_t)(V->beat > 0 ? V->beat : 1);
+            char buf[16], *p = put_int(buf, ((uint32_t)(60 * TK_PER_S) + beat / 2) / beat);
             p = put(p, " BPM");
             *p = 0;
             if (T->n || cells > 1)
                 draw_loop(ctx, cells);
-            else {                      /* an empty track: what is played goes in */
-                gfx_font(ctx, FONT_BB1);
-                gfx_text_centred(ctx, GFX_W / 2, 25, "PLAY INTO IT");
-            }
+            else                        /* an empty track listens for a riff of its own */
+                draw_listening(ctx);
             gfx_font(ctx, FONT_3X5);
             gfx_text(ctx, 0, 58, buf);
             if (V->sel_on && V->menu == MENU_MOVING)

@@ -261,8 +261,11 @@ def scenes():
     s += ["knob 1 70", "knob 2 80", "t %.3f" % (t + 0.8), "draw SWING,_GRID_16"]
     s += ["shift 0", "shift 1", "key 20", "shift 0", "t %.3f" % (t + 0.85), "draw undo"]
     s += ["shift 1", "key 38", "shift 0", "t %.3f" % (t + 0.9), "draw SHIFT_+_BANK_B"]
-    s += riff(t + 1.0, [67, 70], 0.5) + ["t %.3f" % (t + 2.2), "draw track_B_played"]
-    s += ["shift 1", "key 38", "shift 0", "t %.3f" % (t + 2.3), "draw again:_B_muted"]
+    s += ["t %.3f" % (t + 1.0), "draw B_listens"]
+    b = [67, 70, 72, 70, 74, 79]
+    s += riff(t + 1.0, b, 0.25) + riff(t + 2.5, b, 0.25)     # 3/4 over 4/4, twice
+    s += ["t %.3f" % (t + 4.6), "draw track_B_in_3/4", "chrom chromatic:_B"]
+    s += ["shift 1", "key 38", "shift 0", "t %.3f" % (t + 4.7), "draw again:_B_muted"]
     return "\n".join(s) + "\n"
 
 

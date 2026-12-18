@@ -49,6 +49,7 @@ void vamp_reset(int flush)
         V->tracks[k].grid = V->want_grid;
     }
     V->looping = 0;
+    V->beat = 0;
     V->track = V->want_track = 0;
     V->heard_n = 0;
     V->heard_count++;
@@ -81,10 +82,15 @@ void vamp_defaults(void)
     V->search.beat = 0;
 }
 
+static int pass_of(const struct vtrack *tr, int32_t t)
+{
+    int32_t d = t - tr->t0, q = d / tr->length;
+    return q - (d % tr->length < 0);
+}
+
 int vamp_pass(int32_t t)
 {
-    int32_t d = t - V->t0, q = d / V->length;
-    return q - (d % V->length < 0);
+    return pass_of(T, t);
 }
 
 static int cell_in(const struct vtrack *tr, int c)
@@ -98,9 +104,14 @@ static int cell_of(int c)
     return cell_in(T, c);
 }
 
+static int32_t due_in(const struct vtrack *tr, int c, const struct vnote *n)
+{
+    return tr->t0 + c * tr->length + n->pos;
+}
+
 static int32_t due(int c, const struct vnote *n)
 {
-    return V->t0 + c * V->length + n->pos;
+    return due_in(T, c, n);
 }
 
 static void note_remove(int i)
@@ -127,18 +138,20 @@ static float root(float x)
 #endif
 }
 
-static int32_t find_grid(const struct vfound *f)
+/* The steps per beat (T->parts) and where the grid lies (returned). fixed: the grid must lie here
+   (a new track on the running beat); else it is found. */
+static int32_t find_grid(const struct vfound *f, int fixed, int32_t at)
 {
     const float pi2 = 6.2831853f;
-    float beat = (float)V->length / (float)V->beats;
-    for (V->parts = 1; V->parts <= 4; V->parts++) {
-        float step = beat / (float)V->parts, s = 0, c = 0, sum = 0;
+    float beat = (float)T->length / (float)T->beats;
+    for (T->parts = 1; T->parts <= 4; T->parts++) {
+        float step = beat / (float)T->parts, s = 0, c = 0, sum = 0;
         for (int i = 0; i < f->n; i++) {
             float a = pi2 * (float)f->notes[i].pos / step;
             s += vamp_sin(a);
             c += vamp_sin(a + pi2 / 4);
         }
-        float shift = step / pi2 * vamp_atan2(s, c);
+        float shift = fixed ? (float)at : step / pi2 * vamp_atan2(s, c);
         for (int i = 0; i < f->n; i++) {
             float x = (float)f->notes[i].pos - shift;
             float e = x - step * (float)iround(x / step);
@@ -146,10 +159,10 @@ static int32_t find_grid(const struct vfound *f)
         }
         float limit = 0.2f * step < 0.035f * TK_PER_S ? 0.2f * step : 0.035f * TK_PER_S;
         if (root(sum / (float)f->n) < limit)
-            return iround(shift);
+            return fixed ? at : iround(shift);
     }
-    V->parts = 4;
-    return 0;
+    T->parts = 4;
+    return fixed ? at : 0;
 }
 
 /* Steps per beat of the explicit grids, as num / den (GRID_AUTO: 0) */
@@ -161,8 +174,8 @@ static float grid_step(int finer)
 {
     int g = T->grid < GRIDS ? T->grid : GRID_AUTO;
     if (g == GRID_AUTO)
-        return (float)V->length / (float)(V->beats * V->parts * finer);
-    return (float)V->length * (float)grid_den[g] / (float)(V->beats * grid_num[g]);
+        return (float)T->length / (float)(T->beats * T->parts * finer);
+    return (float)T->length * (float)grid_den[g] / (float)(T->beats * grid_num[g]);
 }
 
 /* Where a note of the selected track plays: its raw position pulled to the straight grid by its
@@ -175,11 +188,11 @@ int32_t vamp_snap(int32_t pos, int finer)
     float x = (float)pos, lands = (float)iround(x / step) * step;     /* its grid step */
     int32_t at = iround(x + (float)T->quant * 0.01f * (lands - x));
     int g = T->grid;
-    int triplet = g == GRID_AUTO ? V->parts == 3 : g == GRID_4T || g == GRID_8T || g == GRID_16T;
+    int triplet = g == GRID_AUTO ? T->parts == 3 : g == GRID_4T || g == GRID_8T || g == GRID_16T;
     if (T->swing <= 50 || triplet)
         return at;
-    int sixteenths = g == GRID_AUTO ? V->parts == 4 : g >= GRID_16;
-    float pair = (float)V->length / (float)(V->beats * (sixteenths ? 2 : 1));    /* two swing steps */
+    int sixteenths = g == GRID_AUTO ? T->parts == 4 : g >= GRID_16;
+    float pair = (float)T->length / (float)(T->beats * (sixteenths ? 2 : 1));    /* two swing steps */
     float half = 2.0f * lands / pair;   /* in swing steps; between two (a finer grid): no swing */
     int k = iround(half);
     if ((k & 1) && (float)k - half < 0.01f && half - (float)k < 0.01f)  /* an off-step: 75 % = dotted */
@@ -190,20 +203,36 @@ int32_t vamp_snap(int32_t pos, int finer)
 
 /* start: beat 1 of the loop (LONG_AGO: as found). Notes due up to `replay` ago still play now (RESTS
    starts after its bar line); older ones count as played. */
+/* With the tempo fixed (another track plays): to the nearest beat of the running loop */
+static int32_t on_beat(int32_t t)
+{
+    if (!vamp_fixed_beat())
+        return t;
+    return V->anchor + iround((float)(t - V->anchor) / (float)V->beat) * V->beat;
+}
+
 static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_t replay)
 {
-    if (!V->looping)
-        vamp_undo_save();               /* undo goes back to listening */
-    V->length = f->length;
-    V->beats = f->beats;
-    V->t0 = f->one;
-    int32_t shift = find_grid(f);
-    V->t0 += shift;
+    int32_t beat = vamp_fixed_beat();   /* 0: this riff sets the tempo */
+    if (!V->looping || T->n == 0)
+        vamp_undo_save();               /* undo goes back to listening (on this track) */
+    if (beat) {                         /* its own meter, in whole beats of the running tempo */
+        T->beats = maxi(1, iround((float)f->length / (float)beat));
+    } else {
+        T->beats = f->beats;
+        V->beat = maxi(1, iround((float)f->length / (float)f->beats));
+    }
+    T->length = T->beats * V->beat;
+    T->t0 = f->one;
+    int32_t shift = find_grid(f, beat != 0, beat ? on_beat(f->one) - f->one : 0);
+    T->t0 += shift;
     T->first = 0;
     T->n = 0;
-    int32_t heard_t0 = V->t0;           /* the riff as it was played */
-    if (start != LONG_AGO)
-        V->t0 += start - f->one;
+    int32_t heard_t0 = T->t0;           /* the riff as it was played */
+    if (start != LONG_AGO)              /* ONCE: beat 1 at `start` (already on a beat when fixed) */
+        T->t0 = beat ? on_beat(start) : T->t0 + start - f->one;
+    if (!beat)
+        V->anchor = T->t0;
     int c = vamp_pass(now);
     int32_t last = LONG_AGO;
     for (int i = 0; i < f->n; i++) {    /* sorted by position */
@@ -212,10 +241,10 @@ static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_
             const struct vheard *h = &V->heard[k];
             if (h->dur < 0 || !same_key(h->pad, h->note, f->notes[i].pad, f->notes[i].note))
                 continue;
-            int32_t d = (h->t - heard_t0 - raw + V->length / 2) % V->length;
+            int32_t d = (h->t - heard_t0 - raw + T->length / 2) % T->length;
             if (d < 0)
-                d += V->length;
-            d = absi(d - V->length / 2);
+                d += T->length;
+            d = absi(d - T->length / 2);
             if (d < best) {
                 best = d;
                 dur = h->dur;
@@ -227,7 +256,7 @@ static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_
         n->raw = last;
         n->finer = 1;
         n->pos = snap(last, 1);
-        n->dur = mini(dur, V->length / 20 * 19);
+        n->dur = mini(dur, T->length / 20 * 19);
         n->pad = f->notes[i].pad;
         n->note = f->notes[i].note;
         n->vel = f->notes[i].vel;
@@ -264,10 +293,17 @@ static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_
     V->looping = 1;
 }
 
-/* An empty track of one part: what is played into it goes in (tracks.md: the tempo is known) */
+/* An empty track of one part: it listens for a riff of its own (vamp_listening). Until then it has
+   the selected track's timing, so that pass numbers work (x2 makes it a chain to play into). */
 void vamp_track_empty(int k)
 {
     struct vtrack *tr = &V->tracks[k];
+    if (k != V->track || !tr->length) {
+        tr->length = T->length;
+        tr->beats = T->beats;
+        tr->parts = T->parts;
+        tr->t0 = T->t0;
+    }
     tr->n = 0;
     tr->first = 0;
     tr->letters[0] = 0;
@@ -281,18 +317,20 @@ void vamp_track_empty(int k)
 
 static void play(int32_t now)
 {
-    int c0 = vamp_pass(now);
     int32_t wait = now - V->along < T->usual * 3 / 2 + GRACE ? GRACE : 0;
     for (int k = 0; k < TRACKS; k++) {
       const struct vtrack *tr = &V->tracks[k];
       int mute = V->muted >> k & 1;
+      if (!tr->n)
+          continue;
+      int c0 = pass_of(tr, now);
       for (int c = c0 - 1; c <= c0 + 1; c++) {
         int cell = cell_in(tr, c);
         for (int i = 0; i < tr->n; i++) {
             struct vnote *n = (struct vnote *)&tr->notes[i];
             if (n->cell != cell || n->done >= c)
                 continue;
-            int32_t late = now - due(c, n);
+            int32_t late = now - due_in(tr, c, n);
             if (late < wait)
                 continue;
             n->done = c;
@@ -419,7 +457,7 @@ static void over_loop(int32_t t, int pad, int note, int vel)
                 }
             }
     } else {                                            /* between two */
-        raw = t - V->t0 - c0 * V->length;
+        raw = t - T->t0 - c0 * T->length;
         finer = 2;
         pos = snap(raw, finer);
     }
@@ -452,7 +490,7 @@ static void over_loop(int32_t t, int pad, int note, int vel)
 
 void vamp_note(int32_t t, int on, int pad, int note, int vel)
 {
-    if (V->looping) {
+    if (!vamp_listening()) {
         if (on && V->recording)
             over_loop(t, pad, note, vel);
         else if (!on)
@@ -460,7 +498,7 @@ void vamp_note(int32_t t, int on, int pad, int note, int vel)
                 if (same_key(V->held[k].pad, V->held[k].note, pad, note)) {
                     if (V->held[k].i >= 0)
                         T->notes[V->held[k].i].dur = mini(maxi(t - V->held[k].t, TK(0.03f)),
-                                                          V->length / 20 * 19 * T->cells);
+                                                          T->length / 20 * 19 * T->cells);
                     V->held[k] = V->held[--V->held_n];
                     break;
                 }
@@ -659,7 +697,7 @@ int vamp_edit(int op, int cell, int dir, int32_t now)
             if (x->cell != cell)
                 continue;
             float step = grid_step(x->finer);
-            int steps = iround((float)V->length / step), back = T->grid == GRID_AUTO ? x->finer : 1;
+            int steps = iround((float)T->length / step), back = T->grid == GRID_AUTO ? x->finer : 1;
             int k = iround((float)x->raw / step);
             int32_t off = x->raw - iround((float)k * step);    /* the player's timing stays */
             k = (steps - back - k) % steps;
@@ -685,7 +723,7 @@ int32_t vamp_starts_in(int32_t now)
 {
     const struct vplan *p = &V->plan;
     int32_t silent = V->once == MODE_RESTS ? 0 : p->length / p->beats * p->meter;
-    return V->heard[0].t + p->length + silent - now;
+    return on_beat(V->heard[0].t) + p->length + silent - now;     /* a new track: on the running beat */
 }
 
 /* Loop what was played, with beat 1 at `at`. Rests only gave the timing: they don't go in. */
@@ -777,6 +815,7 @@ static void clear(int32_t now)
     if (which == V->track) {
         V->take_open = 0;
         V->held_n = 0;
+        forget();                       /* it listens afresh */
     }
     (void)now;
 }
@@ -825,6 +864,8 @@ static void select_track(int k)
     V->want_quant = T->quant;           /* the knobs now show this track's settings */
     V->want_swing = T->swing;
     V->want_grid = T->grid;
+    if (vamp_listening())
+        forget();                       /* what was heard belonged to the other track */
 }
 
 static void settings(void)
@@ -838,7 +879,7 @@ static void settings(void)
     }
     if (V->once != V->want_once) {
         V->once = V->want_once;
-        if (!V->looping)
+        if (vamp_listening())
             forget();                   /* for ONCE, all that was heard would be the riff */
     }
     if (V->meter != V->want_meter) {            /* also corrects a loop that is still the bare riff */
@@ -864,7 +905,7 @@ void vamp_tick_engine(int32_t now)
     }
     while (V->rest_done != V->rest_asked) {    /* SUB PAD in RESTS: a note nobody hears */
         V->rest_done++;
-        if (!V->looping && V->once == MODE_RESTS) {
+        if (vamp_listening() && V->once == MODE_RESTS) {
             int32_t t = V->rest_t;
             vamp_note(t, 1, PAD_REST, PLAIN, 1);
             vamp_note(t + TK(0.05f), 0, PAD_REST, PLAIN, 0);
@@ -881,7 +922,7 @@ void vamp_tick_engine(int32_t now)
         V->rec_done++;
         V->recording = !V->recording;
         V->take_open = 0;
-        if (V->looping)
+        if (!vamp_listening())
             V->along = LONG_AGO;        /* don't wait for someone who solos */
         else
             forget();                   /* off: practice, nothing is heard; on: from here on */
@@ -898,9 +939,10 @@ void vamp_tick_engine(int32_t now)
         V->undo_done++;
         vamp_undo(now);
     }
-    if (!V->looping && V->found_ready && V->once)
+    int listening = vamp_listening();
+    if (listening && V->found_ready && V->once)
         V->found_ready = 0;
-    if (!V->looping && V->found_ready) {
+    if (listening && V->found_ready) {
         uint32_t newer = V->heard_count - V->found.heard;
         int from = V->heard_n - (int)newer;
         take_over(&V->found, now, LONG_AGO, TK(0.02f));
@@ -912,11 +954,11 @@ void vamp_tick_engine(int32_t now)
                 over_loop(V->heard[i].t, V->heard[i].pad, V->heard[i].note, V->heard[i].vel);
         V->take_open = 0;
     }
-    if (!V->looping && V->once)
+    if (listening && V->once)
         wait_for_end(now);
-    if (V->looping && V->bare && V->plan_for == V->plan_asked && V->plan.beats
-            && V->plan.length != V->length)     /* the hint changed */
-        start_once(V->t0 + vamp_pass(now + TK(0.15f)) * V->length, now, TK(0.02f));
+    if (!listening && V->bare && V->plan_for == V->plan_asked && V->plan.beats
+            && absi(V->plan.length - T->length) > T->beats)     /* the hint changed (T: rounded to beats) */
+        start_once(T->t0 + vamp_pass(now + TK(0.15f)) * T->length, now, TK(0.02f));
     if (V->looping)
         play(now);
 }
