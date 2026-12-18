@@ -336,7 +336,7 @@ static void vamp_tick(int ms)
         V->sel = (uint8_t)(cells - 1);
     int32_t now = V->clock;
     uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
-    sum = sum * 31 + V->want_swing * 2u + (Key_IsHeld(KEY_SHIFT) != 0);     /* SHIFT: the second page */
+    sum = sum * 31 + V->want_swing * 2u + V->want_grid * 256u + (V->looping && T->n == 0);
     sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
     sum = sum * 31 + V->track * 64u + V->muted;
     for (int k = 0; k < TRACKS; k++)
@@ -379,21 +379,19 @@ static char *put_int(char *p, uint32_t v)
 
 /* What CTRL 1..3 can set now. RIFF and METER only matter until there is a loop; METER a little
    longer after ONCE, where it can still correct the guess. */
-static int knob_used(int knob)
+/* An empty track (or no loop yet): CTRL 1 is the hint and the wheel the record mode. With notes:
+   CTRL 1 is its swing and the wheel selects a part. CTRL 2 grid and CTRL 3 strength always. */
+static int track_empty(void)
 {
-    if (knob == 1)
-        return !V->looping;
-    if (knob == 2)
-        return V->looping ? V->bare : V->want_once;
-    return knob == 3;
+    return !V->looping || T->n == 0;
 }
 
-/* They stand above the screen in the same order: name above value, as sample-knobs shows them.
-   With SHIFT the second page: SWING on CTRL 1. */
+static const char *const grid_names[GRIDS] = {"AUTO", "4", "4.3", "8", "8.3", "16", "16.3", "32"};
+
+/* They stand above the screen in the same order: name above value, as sample-knobs shows them. */
 static void draw_settings(cpage_ctx *ctx)
 {
-    int second = Key_IsHeld(KEY_SHIFT) != 0;
-    static const char *const names[2][3] = {{"RIFF", "METER", "QUANT"}, {"SWING", 0, 0}};
+    int empty = track_empty();
     char quant[8], *p = put_int(quant, V->want_quant);
     p = put(p, "%");
     *p = 0;
@@ -401,17 +399,16 @@ static void draw_settings(cpage_ctx *ctx)
     p = put_int(swing, V->want_swing);
     p = put(p, "%");
     *p = 0;
-    const char *values[2][3] = {{V->want_once ? "ONCE" : "TWICE",
-                                 V->want_meter == 4 ? "4/4" : V->want_meter == 3 ? "3/4" : "AUTO", quant},
-                                {V->want_swing > 50 ? swing : "OFF", 0, 0}};
+    const char *names[3] = {empty ? "METER" : "SWING", "GRID", "QUANT"};
+    const char *values[3] = {empty ? (V->want_meter == 4 ? "4/4" : V->want_meter == 3 ? "3/4" : "AUTO")
+                                   : V->want_swing > 50 ? swing : "OFF",
+                             grid_names[V->want_grid < GRIDS ? V->want_grid : 0], quant};
     for (int i = 0; i < 3; i++) {
         int cx = GFX_W * (2 * i + 1) / 6;
-        if (second ? !names[1][i] : !knob_used(i + 1))
-            continue;
         gfx_font(ctx, FONT_3X5);
-        gfx_text_centred(ctx, cx, 0, names[second][i]);
+        gfx_text_centred(ctx, cx, 0, names[i]);
         gfx_font(ctx, FONT_P);
-        gfx_text_centred(ctx, cx, 6, values[second][i]);
+        gfx_text_centred(ctx, cx, 6, values[i]);
     }
     gfx_fill(ctx, 0, BAR_H - 1, GFX_W - 1, BAR_H - 1);
 }
@@ -709,8 +706,7 @@ static void vamp_knob(int knob, int v)
         Knob_ToEffect(cpage_object(), knob, v);
         return;
     }
-    int second = Key_IsHeld(KEY_SHIFT) != 0;    /* the second page: SWING on CTRL 1 */
-    if (!vamp_ready || (second ? knob != 1 : !knob_used(knob)))
+    if (!vamp_ready || knob < 1 || knob > 3)
         return;
     int k = knob - 1, moved = v - KNOB_POS[k];
     uint32_t now = SYS_MS;
@@ -718,12 +714,12 @@ static void vamp_knob(int knob, int v)
         return;
     KNOB_POS[k] = (uint8_t)v;
     KNOB_MS[k] = now;
-    if (second)
-        V->want_swing = (uint8_t)(50 + (v * 26 >> 7));         /* 50 (off) .. 75 % */
-    else if (knob == 1)
-        V->want_once = v < 64;
-    else if (knob == 2)
+    if (knob == 1 && track_empty())
         V->want_meter = v < 43 ? 0 : v < 86 ? 4 : 3;
+    else if (knob == 1)
+        V->want_swing = (uint8_t)(50 + (v * 26 >> 7));         /* 50 (off) .. 75 % */
+    else if (knob == 2)
+        V->want_grid = (uint8_t)(v * GRIDS >> 7);
     else
         V->want_quant = (uint8_t)((v * 21 >> 7) * 5);   /* 0..100 % in steps of 5 */
     if (SPLASH)
@@ -781,6 +777,17 @@ static int vamp_key_up(int key)
     return effect_key(0, key) || sample_row_key(0, key);
 }
 
+/* The VALUE wheel: on an empty track the record mode, else it selects a part (sequence edit) */
+static void wheel(int dir)
+{
+    if (!track_empty()) {
+        edit_wheel(dir);
+        return;
+    }
+    V->want_once = dir > 0;             /* TWICE <-> ONCE */
+    cpage_redraw();
+}
+
 static int vamp_key_down(int key)
 {
     if (SPLASH)
@@ -799,13 +806,13 @@ static int vamp_key_down(int key)
     }
     if (sample_row_key(1, key))
         return 1;
-    if (vamp_ready && !V->cmd_start && V->looping && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
+    if (vamp_ready && !V->cmd_start && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
             V->wheel_keys = 1;
-            edit_wheel(key == KEY_WHEEL_UP ? 1 : -1);
+            wheel(key == KEY_WHEEL_UP ? 1 : -1);
             return 1;
         }
-        if (key == KEY_VALUE_PRESS) {
+        if (key == KEY_VALUE_PRESS && !track_empty()) {
             edit_press();
             return 1;
         }
@@ -844,10 +851,10 @@ static int vamp_key_down(int key)
 /* The wheel as an encoder message, in case it doesn't come as keys on our page (not known yet) */
 static int vamp_encoder(int index, int delta)
 {
-    if (index != 0 || V->wheel_keys || !vamp_ready || !V->looping || Key_IsHeld(KEY_SHIFT)
+    if (index != 0 || V->wheel_keys || !vamp_ready || V->cmd_start || Key_IsHeld(KEY_SHIFT)
             || Page_HasEfxEdit(cpage_object()))
         return 0;
-    edit_wheel(delta > 0 ? 1 : -1);
+    wheel(delta > 0 ? 1 : -1);
     return 1;
 }
 

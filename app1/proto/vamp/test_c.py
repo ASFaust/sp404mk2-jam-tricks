@@ -30,10 +30,12 @@ int host_get(int what) {
     switch (what) { case 0: return T->cells; case 1: return V->length; case 2: return V->t0;
     case 3: return V->beats; case 4: return T->first; case 5: return T->n; case 6: return V->recording;
     case 7: return V->found_ready; case 8: return V->found.length; case 9: return V->found.one;
-    case 10: return V->found.beats; case 11: return V->found.n; case 12: return V->parts; default: return T->letters[what - 100]; } }
+    case 10: return V->found.beats; case 11: return V->found.n; case 12: return V->parts;
+    case 13: return V->want_swing; case 14: return V->want_grid; case 15: return V->track; default: return T->letters[what - 100]; } }
 void host_set(int once, int meter, int quant) { V->want_once = once; V->want_meter = meter; V->want_quant = quant; }
 void host_rec(void) { V->rec_asked++; }
 void host_swing(int s) { V->want_swing = s; }
+void host_grid(int g) { V->want_grid = g; }
 void host_double(void) { V->double_asked++; }
 void host_undo(void) { V->undo_asked++; }
 void host_clear(void) { V->cmd_clear = 1 + V->track; }
@@ -46,7 +48,7 @@ int host_track_n(int k) { return V->tracks[k].n; }
 int host_undo_n(void) { return V->undo_n; }
 /* n notes in one cell, saved k times: the journal keeps what fits, and gives back the newest first */
 int host_stress(int n, int k) {
-    T->cells = 1; V->length = 24000; V->t0 = 0; T->first = 0; V->beats = 4; V->parts = 1; V->quant = 0; V->swing = 50;
+    T->cells = 1; V->length = 24000; V->t0 = 0; T->first = 0; V->beats = 4; V->parts = 1; T->quant = 0; T->swing = 50; T->grid = 0;
     for (int s = 0; s < k; s++) {
         T->n = n;
         for (int i = 0; i < n; i++) { T->notes[i].pos = T->notes[i].raw = s * 1000 + i; T->notes[i].finer = 1; T->notes[i].note = 1; T->notes[i].cell = 0; }
@@ -120,6 +122,12 @@ class CVamp:
 
     def forget(self, now):                  # START/END
         lib.host_forget()
+
+    def swing(self, now, s):                # CTRL 1 on a track with notes
+        lib.host_swing(s)
+
+    def grid(self, now, g):                 # CTRL 2: GRID_AUTO 0, 4, 4.3, 8, 8.3, 16, 16.3, 32
+        lib.host_grid(g)
 
     def track(self, now, k):
         lib.host_track(k)

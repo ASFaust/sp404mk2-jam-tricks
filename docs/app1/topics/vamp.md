@@ -61,11 +61,11 @@ the last column.
 | COPY | x2 | yes | `x` |
 | SHIFT + PATTERN SELECT | Undo (printed on the device); built, see "Undo" | yes | none |
 | REC SETTING | SINGLE / CHORD | yes | `c` |
-| CTRL 1 | Riff played ONCE or TWICE | yes (its place: proposed) | `o` |
-| CTRL 2 | Hint: AUTO, 4/4, 3/4 | yes (its place: proposed) | `m` |
-| CTRL 3 | Quantize strength; with SHIFT perhaps the grid | yes (grid: proposed) | `--quantize` |
+| CTRL 1 | Empty track: hint AUTO, 4/4, 3/4. With notes: SWING of the selected track (built, see "Swing") | yes | `m` |
+| CTRL 2 | GRID of the selected track: AUTO, 4, 4.3, 8, 8.3, 16, 16.3, 32 (built, see "Swing") | yes | |
+| CTRL 3 | QUANT (strength) of the selected track | yes | `--quantize` |
+| VALUE wheel on an empty track | Record mode: TWICE, ONCE (RESTS to come) | yes | `o` |
 | Effect buttons | Effect off: turns it on and opens its page. On: opens its page. On its page: turns it off | yes | |
-| SHIFT + CTRL knobs | Second page of settings: SWING on CTRL 1 (built) | yes | |
 | SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
 | SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); on the selected one: mute. Built, see "Tracks" | yes | |
 | VALUE wheel, VALUE press | Sequence edit: select a part, its menu (built, see "Sequence edit") | yes | |
@@ -189,7 +189,8 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    - DEL alone does nothing (no accidental clears).
    - START/END: reset the listener (forget what the recognizer heard, keep the loop). Its key code and
      SUB PAD's: START/END `0x17`, SUB PAD `0x13` (Roland's key name table, page.h).
-2. **Knobs depend on the selected track** (decided by the user, 2026-12-18). The hint and the record
+2. ~~**Knobs depend on the selected track**~~ (decided by the user, 2026-12-18). Built, PC only, see "Swing, grid
+   and quantize". The hint and the record
    mode only matter before a track has notes, and swing only after:
 
    | | Empty track | Track with notes |
@@ -319,18 +320,24 @@ Roland's own rules stay: it passes GATE, LOOP and REVERSE and ignores BPM SYNC a
 through `Note_Play` like a pattern, so their GATE, LOOP and REVERSE settings apply to it too.
 **To check on the device:** that the button names match, the lights, and ROLL while a pad is held.
 
-### Swing
+### Swing, grid and quantize (per track)
 
-SHIFT + CTRL 1: SWING, OFF (50 %) to 75 %. While SHIFT is held, the top of the screen shows the second page of
-knobs (only SWING so far; CTRL 2 and 3 are free there, e.g. for the quantize grid).
+Knobs since 2026-12-18 (round 2, the user's layout): on an empty track CTRL 1 is the hint (METER) and the VALUE
+wheel the record mode; on a track with notes CTRL 1 is SWING and the wheel selects a part. CTRL 2 is GRID and
+CTRL 3 QUANT on both. No SHIFT page any more. SWING, GRID and QUANT belong to the selected track: selecting
+another track loads its values onto the screen (knobs are pots, so a knob takes over again when moved).
 
-- It delays every second step of 8ths, or of 16ths when the riff was found in 16ths. A riff in triplets doesn't
-  swing. 50 % is straight, 66 % a triplet feel, 75 % a dotted one: the off-step moves by (swing - 50) % of two
-  steps.
-- Like QUANT it works on the playing loop and keeps the raw timing, so it can be turned back; it acts after
-  QUANT, so with QUANT 0 the player's own timing is moved.
-- Which notes: those nearest to an off-step as played. Notes played in later are swung the same way.
-- Test: `app1/proto/vamp/test_swing.py` (a bar of 8ths at 50, 58, 66, 75 %, on the C code).
+- **GRID**, where QUANT pulls the notes: AUTO is the riff's own grid (what the recognizer found, finer per
+  note); the others are Roland's pattern quantize grids (pattern param `0x3A` QTIZE RESO, its texts in
+  `FUN_800C6CB0`: GRID 32, 16.3, 16, 8.3, 8, 4.3, 4; "8.3" = 8th triplets). Roland also has STRENGTH (`0x3B`),
+  SHUFFLE 16 or 8 (`0x3C`, which steps swing) and SHFL RATE (`0x3D`, 50 = straight).
+- **QUANT**: 0..100 % of the way to the grid step. Raw timing is kept, so all three can be turned back.
+- **SWING**, OFF (50 %) to 75 %, is a displacement of where a quantized note lands; the grid stays straight
+  (the user, 2026-12-18). A note whose grid step is every second step of 8ths (16ths when the grid is 16 or
+  finer, or AUTO with a riff in 16ths) comes (swing − 50) % of two steps later: 66 % a triplet feel, 75 % a
+  dotted one. Triplet grids don't swing; steps of a finer grid between two swing steps don't move.
+- Tests (C code): `test_swing.py` (a bar of 8ths at 50, 58, 66, 75 %), `test_grid.py` (every grid with
+  QUANT 100 %; swing on track B leaves A straight; back on A the knobs show A's settings).
 
 ### Undo
 

@@ -43,6 +43,7 @@ struct vtrack {
     volatile int32_t cells;             /* parts in the chain */
     int32_t n, first;                   /* notes; the pass in which part 0 plays */
     int32_t usual, tol;                 /* usual and smallest spacing of its steps (take_over) */
+    uint8_t quant, swing, grid;         /* its own: QUANT 0..100 %, SWING 50..75 %, GRID (GRID_*) */
     volatile uint8_t full;
     uint8_t letters[MAX_CELLS];         /* 0 = A */
     struct vnote notes[MAX_NOTES];
@@ -82,9 +83,11 @@ struct vamp {
 
     /* settings; kept when the loop is cleared. want_*: from the knobs, the others in use */
     volatile uint8_t want_once, want_meter, want_quant, chords;
-    uint8_t once, meter, quant;         /* once 0/1; meter 0 = AUTO, 3, 4; quant 0..100 % */
-    volatile uint8_t want_swing;        /* SHIFT + CTRL 1 */
-    uint8_t swing;                      /* 50 (straight) .. 75 % */
+    uint8_t once, meter;                /* once 0/1; meter 0 = AUTO, 3, 4 */
+    volatile uint8_t want_swing;        /* CTRL 1 on a track with notes: 50 (straight) .. 75 % */
+    volatile uint8_t want_grid;         /* CTRL 2: GRID_AUTO or one of Roland's quantize grids */
+    /* want_quant, want_swing and want_grid are the selected track's; the engine keeps them in
+       the track (tr->quant ...) and loads them back when another track is selected */
 
     /* listening */
     struct vheard heard[MAX_HIST];
@@ -131,6 +134,9 @@ struct vamp {
 
 #define T (&V->tracks[V->track])        /* the selected track */
 #define CLEAR_ALL 0x80                  /* cmd_clear: every track and the tempo */
+/* GRID: AUTO is the riff's own grid (the parts the recognizer found, finer per note); the others are
+   the grids of Roland's pattern quantize (QTIZE RESO), named as Roland shows them: 8.3 = 8th triplets */
+enum { GRID_AUTO, GRID_4, GRID_4T, GRID_8, GRID_8T, GRID_16, GRID_16T, GRID_32, GRIDS };
 
 #ifdef VAMP_HOST
 extern struct vamp vamp_state;

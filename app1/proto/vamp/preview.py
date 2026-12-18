@@ -56,6 +56,7 @@ IMP_DEF(Knob_ToEffect, zero) IMP_DEF(Efx_Get, zero) IMP_DEF(g_efx, efx) IMP_DEF(
 IMP_DEF(g_current_page, &current_page) IMP_DEF(g_redraw_flags, &redraw_flags) IMP_DEF(Popup_Show, popup)
 IMP_DEF(SmplTask_OnEvent, smpl) IMP_DEF(Task_SetBits, zero) IMP_DEF(g_smpl_task, pick)
 IMP_DEF(Note_Play, note_play) IMP_DEF(ChromMode_ForPad, zero) IMP_DEF(g_sys_time_ms, &sys_ms)
+IMP_DEF(PadStore_Get, zero) IMP_DEF(g_pad_store, pick)
 
 void cpage_redraw(void) {}
 void cpage_user_activity(void) {}
@@ -215,7 +216,7 @@ def riff(t0, notes, step):
 
 
 def scenes():
-    """The screens of the sequence edit mode and the second page of knobs"""
+    """The screens of the sequence edit mode, the knobs and the tracks"""
     step, n = 0.25, 8
     a = [48, 51, 55, 51, 53, 51, 55, 58]
     s = ["t 0.5", "draw listening"] + riff(1, a, step) + riff(1 + n * step, a, step)
@@ -236,7 +237,7 @@ def scenes():
     s += ["key 49", "key 49", "t %.3f" % (t + 0.65), "draw MOVE"]
     s += ["key 63", "t %.3f" % (t + 0.7), "draw moved_left"]
     s += ["key 34", "key 34", "t %.3f" % (t + 0.75), "draw EXIT_twice"]
-    s += ["shift 1", "knob 1 70", "t %.3f" % (t + 0.8), "draw SHIFT:_SWING"]
+    s += ["knob 1 70", "knob 2 80", "t %.3f" % (t + 0.8), "draw SWING,_GRID_16"]
     s += ["shift 0", "shift 1", "key 20", "shift 0", "t %.3f" % (t + 0.85), "draw undo"]
     s += ["shift 1", "key 38", "shift 0", "t %.3f" % (t + 0.9), "draw SHIFT_+_BANK_B"]
     s += riff(t + 1.0, [67, 70], 0.5) + ["t %.3f" % (t + 2.2), "draw track_B_played"]

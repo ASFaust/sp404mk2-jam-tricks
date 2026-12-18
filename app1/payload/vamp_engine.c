@@ -43,6 +43,9 @@ void vamp_reset(int flush)
     for (int k = 0; k < TRACKS; k++) {
         V->tracks[k].cells = V->tracks[k].n = 0;
         V->tracks[k].full = 0;
+        V->tracks[k].quant = V->want_quant;     /* every track starts with what the knobs show */
+        V->tracks[k].swing = V->want_swing;
+        V->tracks[k].grid = V->want_grid;
     }
     V->looping = 0;
     V->track = V->want_track = 0;
@@ -68,8 +71,9 @@ void vamp_defaults(void)
 {
     V->once = V->want_once = 0;
     V->meter = V->want_meter = 0;
-    V->quant = V->want_quant = 50;
-    V->swing = V->want_swing = 50;
+    V->want_quant = 50;
+    V->want_swing = 50;
+    V->want_grid = GRID_AUTO;
     V->wheel_keys = 0;
     V->chords = 0;
     V->search.beat = 0;
@@ -146,19 +150,38 @@ static int32_t find_grid(const struct vfound *f)
     return 0;
 }
 
-/* Where a note plays: its raw position pulled to the grid by QUANT, then SWING delays every
-   second step of 8ths (16ths if the riff is in 16ths; triplets don't swing). */
+/* Steps per beat of the explicit grids, as num / den (GRID_AUTO: 0) */
+static const uint8_t grid_num[GRIDS] = {0, 1, 3, 2, 3, 4, 6, 8};
+static const uint8_t grid_den[GRIDS] = {1, 1, 2, 1, 1, 1, 1, 1};
+
+/* The selected track's grid step for a note of that fineness */
+static float grid_step(int finer)
+{
+    int g = T->grid < GRIDS ? T->grid : GRID_AUTO;
+    if (g == GRID_AUTO)
+        return (float)V->length / (float)(V->beats * V->parts * finer);
+    return (float)V->length * (float)grid_den[g] / (float)(V->beats * grid_num[g]);
+}
+
+/* Where a note of the selected track plays: its raw position pulled to the straight grid by its
+   QUANT, then SWING displaces it by where it lands: a note whose grid step is every second step of
+   8ths (16ths if the riff or the grid is in 16ths or finer) comes later. The grid itself stays
+   straight; triplets don't swing. */
 int32_t vamp_snap(int32_t pos, int finer)
 {
-    float step = (float)V->length / (float)(V->beats * V->parts * finer);
-    float x = (float)pos;
-    int32_t at = iround(x + (float)V->quant * 0.01f * ((float)iround(x / step) * step - x));
-    if (V->swing <= 50 || V->parts == 3)
+    float step = grid_step(finer);
+    float x = (float)pos, lands = (float)iround(x / step) * step;     /* its grid step */
+    int32_t at = iround(x + (float)T->quant * 0.01f * (lands - x));
+    int g = T->grid;
+    int triplet = g == GRID_AUTO ? V->parts == 3 : g == GRID_4T || g == GRID_8T || g == GRID_16T;
+    if (T->swing <= 50 || triplet)
         return at;
-    float pair = (float)V->length / (float)(V->beats * (V->parts == 4 ? 2 : 1));    /* two swing steps */
-    int k = iround(2.0f * x / pair);
-    if (k & 1)                          /* nearest to an off-step: 50 % straight, 75 % a dotted feel */
-        at += iround((float)(V->swing - 50) * 0.02f * 0.5f * pair);
+    int sixteenths = g == GRID_AUTO ? V->parts == 4 : g >= GRID_16;
+    float pair = (float)V->length / (float)(V->beats * (sixteenths ? 2 : 1));    /* two swing steps */
+    float half = 2.0f * lands / pair;   /* in swing steps; between two (a finer grid): no swing */
+    int k = iround(half);
+    if ((k & 1) && (float)k - half < 0.01f && half - (float)k < 0.01f)  /* an off-step: 75 % = dotted */
+        at += iround((float)(T->swing - 50) * 0.02f * 0.5f * pair);
     return at;
 }
 #define snap vamp_snap
@@ -585,11 +608,11 @@ int vamp_edit(int op, int cell, int dir, int32_t now)
             struct vnote *x = &T->notes[i];
             if (x->cell != cell)
                 continue;
-            int steps = V->beats * V->parts * x->finer;
-            float step = (float)V->length / (float)steps;
+            float step = grid_step(x->finer);
+            int steps = iround((float)V->length / step), back = T->grid == GRID_AUTO ? x->finer : 1;
             int k = iround((float)x->raw / step);
             int32_t off = x->raw - iround((float)k * step);    /* the player's timing stays */
-            k = (steps - x->finer - k) % steps;
+            k = (steps - back - k) % steps;
             if (k < 0)
                 k += steps;
             x->raw = iround((float)k * step) + off;
@@ -737,19 +760,19 @@ static void select_track(int k)
     V->held_n = 0;
     V->take_open = 0;
     V->bare = 0;                        /* METER corrects only the riff it was played for */
+    V->want_quant = T->quant;           /* the knobs now show this track's settings */
+    V->want_swing = T->swing;
+    V->want_grid = T->grid;
 }
 
 static void settings(void)
 {
-    if (V->quant != V->want_quant || V->swing != V->want_swing) {
-        V->quant = V->want_quant;
-        V->swing = V->want_swing;
-        if (V->looping)
-            for (int k = 0; k < TRACKS; k++)
-                for (int i = 0; i < V->tracks[k].n; i++) {
-                    struct vnote *x = &V->tracks[k].notes[i];
-                    x->pos = snap(x->raw, x->finer);
-                }
+    if (T->quant != V->want_quant || T->swing != V->want_swing || T->grid != V->want_grid) {
+        T->quant = V->want_quant;               /* the selected track's own */
+        T->swing = V->want_swing;
+        T->grid = V->want_grid < GRIDS ? V->want_grid : GRID_AUTO;
+        for (int i = 0; V->looping && i < T->n; i++)
+            T->notes[i].pos = snap(T->notes[i].raw, T->notes[i].finer);
     }
     if (V->once != V->want_once) {
         V->once = V->want_once;

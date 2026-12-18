@@ -16,10 +16,11 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
    Key codes from Roland's key name table (`8550f43`). Device: Roland's chromatic page with DEL
    held + pad (its own behaviour, if any, still runs); the pad numbering on Vamp's page
    (bank × 16 + pad, as the note capture counts).
-2. **Knobs per track state.** Empty track: CTRL 1 hint, CTRL 2 grid, CTRL 3 strength, VALUE
-   wheel record mode. Track with notes: CTRL 1 swing, CTRL 2 grid, CTRL 3 strength, wheel selects
-   a part. Swing, grid and strength per track. Grid values from Roland's quantize list (REC
-   SETTING page; to find in the firmware). Drops the SHIFT knob page.
+2. ~~**Knobs per track state.**~~ Built 2026-12-18, PC tests (`test_grid.py`, `test_swing.py`).
+   Grid values found in the firmware: Roland's pattern QTIZE RESO (GRID 32, 16.3, 16, 8.3, 8, 4.3, 4)
+   plus AUTO. Swing is a displacement of where quantized notes land; the grid stays straight (the
+   user). Lost on purpose: METER correcting a loop that is still the bare riff (CTRL 1 is SWING
+   once a track has notes). Device: knob pick-up after a track change.
 3. **Bar counter on the chromatic page**: current bar / total bars.
 4. **CHANGE LENGTH** in the sequence edit menu: a number of bars, chosen with the wheel.
 5. **Third record mode: SUB PAD rests** (working name), besides TWICE and ONCE.
