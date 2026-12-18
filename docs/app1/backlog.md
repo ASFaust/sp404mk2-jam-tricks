@@ -96,6 +96,32 @@ Where it stands (2026-12-18):
 4. ~~SUB PAD still plays the pad in ONCE + RESTS~~ Built (build only): the type-4 call is hooked too.
 5. ~~Penta scroll down to -24~~ Built (layout test).
 
+## Next: Vamp, round 5 (2026-12-18, the user)
+
+Direction (the user): Vamp is a performance mode for the device. From it most of the SP's features
+should still be reachable (skip-back, chop, START/END, EXT SOURCE, ...); some get remapped (the
+chromatic page, REC); a few must be off because they clash. Approach: add features back one at a
+time, each with its key map checked, rather than letting everything through and removing.
+
+1. **Listener reset on DEL:** DEL pressed and let go alone (no pad, BANK or SHIFT in between) resets
+   the listener. As a small pop-up like chromatic's "POLY x VOICES", not a full-screen message: it's
+   the most transient state there is. (Frees START/END for item 2.)
+2. **START/END:** Roland's page for the current sample's start, end and loop point, from Vamp, and
+   back to Vamp after it.
+3. **EXT SOURCE** works in Vamp (it doesn't now).
+4. **BUS FX toggles properly** on Vamp's own page (it does on the chromatic page; on Vamp's page it
+   doesn't toggle right).
+5. **Rework: the chromatic page becomes Vamp's main screen.** Vamp's status goes into it, small:
+   "REC" while recording, nothing when not (instead of "REC OFF"), which leaves room for a small "C"
+   when chromatic is on. Big: Vamp's page, the knob row, the loop view and the sequence edit all have
+   to find a place. Key changes that come with it:
+   - REMAIN in chromatic: change the number of voices with the VALUE wheel.
+   - REMAIN + pad outside chromatic: Roland's "remap to the current bus".
+   Needs a design pass with the user first (what's on screen, where the knobs and the wheel go).
+6. **Feature list:** go through the SP's features (skip-back, chop, resample, pattern, effects, MFX,
+   DJ, ...) and mark each: works in Vamp / remapped / off because it clashes. Then add them back in
+   that order.
+
 ## Later
 
 - ~~Tracks on the chromatic page~~ Built 2026-12-18 (build only): SHIFT + BANK selects / mutes there too,
