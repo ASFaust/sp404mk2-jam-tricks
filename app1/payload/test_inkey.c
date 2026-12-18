@@ -16,7 +16,7 @@ int main(void)
 
     for (int scale = 1; scale <= 6; scale++)
         for (int root = 0; root < 12; root++)
-            for (int offset = -8; offset <= 4; offset++) {
+            for (int offset = -8; offset <= inkey_offset_max(scale); offset++) {
                 int32_t t[16];
                 inkey_fill(t, scale, root, offset);
                 int prev = -1000;
@@ -32,6 +32,19 @@ int main(void)
                     prev = semi;
                 }
             }
+
+    /* At the highest offset the bottom-left pad is the root two octaves down (C: -24). */
+    for (int scale = 1; scale <= 6; scale++)
+        for (int root = 0; root < 12; root++) {
+            int32_t t[16], off = inkey_offset_max(scale);
+            inkey_fill(t, scale, root, off);
+            if (t[12] - off != root - 24) {
+                printf("FAIL %s root %d: lowest %d\n", names[scale], root, t[12] - off);
+                failures++;
+            }
+        }
+    if (inkey_offset_max(0) != 4)
+        failures++;
 
     /* Show two layouts the way they sit on the pads. */
     for (int scale = 1; scale <= 6; scale += 4) {

@@ -169,6 +169,12 @@ Code in `app1/payload/`, built and appended by `app1/tools/make_image.py` (patch
   slot `0x118` (word `0x8022150C`) → `hook_chrom_build` (updates before the page is built).
   `range_chrom_24` is the `0x9B` case of `Param_GetRange` (±24), reached via the switch entry at
   `0x800D373A` → `0x800ED544` (`ldr.w pc, [pc, #0xC]`) → word at `0x800ED554`.
+  `range_chrom_offset` (2026-12-18, the user: Penta m stopped at −21) is the `0xC0` case (offset):
+  Roland's case code at `0x800D39E4` (only `0xC0` uses it) jumps there. Minimum stays −8; the
+  maximum is Roland's +4 for Chrom and one octave of scale steps otherwise (5 for the pentatonics,
+  7 for the others), so the bottom-left pad reaches `root − 24`, the lowest note Roland's scale check
+  passes (C: −24). The wheel, SHIFT + wheel and Vamp's CTRL 1 scroll all follow `Param_GetRange`.
+  Device: that a project saved with offset 5..7 loads it back unclamped.
 - `app1/payload/payload.ld`: stored at flash `0x60308000` (after APP1's end at `0x60307A00`), runs
   from SDRAM `0x83FC0000` (copied at boot; [payload-ram.md](payload-ram.md)). No writable
   globals allowed.

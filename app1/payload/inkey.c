@@ -50,6 +50,11 @@ void inkey_fill(int32_t out[16], int32_t scale, int32_t root, int32_t offset)
     }
 }
 
+int32_t inkey_offset_max(int32_t scale)
+{
+    return scale < 1 || scale > 6 ? 4 : n_notes[scale - 1];
+}
+
 #ifndef HOST_TEST
 #include "imports.h"
 
@@ -57,6 +62,13 @@ void inkey_fill(int32_t out[16], int32_t scale, int32_t root, int32_t offset)
 #define CHROM_OFFSET (*(volatile int32_t *)IMP(g_param_store_chrom_offset))
 #define CHROM_SCALE  (*(volatile int32_t *)IMP(g_param_store_chrom_scale))
 #define CHROM_ROOT   (*(volatile int32_t *)IMP(g_param_store_chrom_root))
+
+extern const volatile uint8_t chrom_layout;
+
+int32_t chrom_offset_max(void)
+{
+    return inkey_offset_max(chrom_layout ? CHROM_SCALE : 0);
+}
 
 void inkey_update(void)
 {

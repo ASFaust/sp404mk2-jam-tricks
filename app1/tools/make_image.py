@@ -341,6 +341,9 @@ def scale_pads(sym):
          "padding -> 'ldr.w pc, [pc, #0xC]' (jumps via the word at 0x800ED554)"),
         (0x800ED554, bytes(4), word(sym["range_chrom_24"] | 1),
          "padding -> address of range_chrom_24 (chromatic range -24..24)"),
+        (0x800D39E4, bytes.fromhex("6ff0070028600420"), bytes.fromhex("dff800f0") + word(sym["range_chrom_offset"] | 1),
+         "Param_GetRange case 0xC0 (offset -8..4) -> 'ldr.w pc, [pc]' + address of range_chrom_offset "
+         "(maximum by scale: the bottom-left pad down to the root two octaves below)"),
     ]
 
 

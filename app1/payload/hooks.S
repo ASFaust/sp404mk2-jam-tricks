@@ -38,6 +38,18 @@ range_chrom_24:
 
         .ltorg
 
+/* Param_GetRange case for 0xC0 (the chromatic offset), reached through the jump at its case
+   code 0x800D39E4: Roland's -8, and a maximum that depends on the scale (inkey.c). Registers
+   as in Roland's cases: r5 = &min, r4 = &max, {r4, r5, r6, lr} on the stack. */
+        .global range_chrom_offset
+        .thumb_func
+range_chrom_offset:
+        mvn     r0, #7                      @ -8
+        str     r0, [r5]
+        bl      chrom_offset_max
+        str     r0, [r4]
+        pop     {r4, r5, r6, pc}
+
 /* Param_GetRange case for 0xF6 (VARI: Off/Backing/Ensemble + our mode 3), reached through
    the switch entry and the jump at 0x800D5784. Registers as in Roland's cases: r5 = &min,
    r4 = &max, {r4, r5, r6, lr} on the stack. */
