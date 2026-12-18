@@ -111,14 +111,23 @@ time, each with its key map checked, rather than letting everything through and 
 3. **EXT SOURCE** works in Vamp (it doesn't now).
 4. **BUS FX toggles properly** on Vamp's own page (it does on the chromatic page; on Vamp's page it
    doesn't toggle right).
-5. **Rework: the chromatic page becomes Vamp's main screen.** Vamp's status goes into it, small:
-   "REC" while recording, nothing when not (instead of "REC OFF"), which leaves room for a small "C"
-   when chromatic is on. Big: Vamp's page, the knob row, the loop view and the sequence edit all have
-   to find a place. Key changes that come with it:
-   - REMAIN in chromatic: change the number of voices with the VALUE wheel.
-   - REMAIN + pad outside chromatic: Roland's "remap to the current bus".
-   Needs a design pass with the user first (what's on screen, where the knobs and the wheel go).
-6. **Feature list:** go through the SP's features (skip-back, chop, resample, pattern, effects, MFX,
+5. **Chromatic pads on Vamp's own page.** Only inside Vamp: Vamp's screen stays the main screen (the
+   user likes its layout, not the stock chromatic one), and the pads can be switched to chromatic
+   there, shown by a small "C". To make room, the status says "REC" while recording and nothing when
+   not (instead of "REC OFF"). Roland's chromatic screen stays as it is, outside Vamp and in it.
+   Vamp's page then works out the pads' pitches itself (from the scale tables inkey.c writes).
+   Keys that come with it:
+   - REMAIN with chromatic on: change the number of voices with the VALUE wheel.
+   - REMAIN + pad with chromatic off: Roland's "remap to the current bus".
+6. **Pass-through:** keys Vamp's page doesn't own go to the top screen's handler (TopScreen_HandleKey),
+   as if the top screen showed; the ones that clash are blocked. Pages they open come back to Vamp
+   on EXIT (as PITCH/SPEED does). Replaces adding Roland's features one key at a time.
+7. **Behaviour tests in an emulator:** dm-404 (nickpetty, QEMU fork running APP1 5.52) built on
+   Linux, booting our patched image headless; tests press keys over its link, read the page id and
+   Vamp's state through QEMU's gdb stub, and grab the OLED. A table of Roland's pages with the edges
+   Vamp should have (key -> page, EXIT -> back to Vamp) drives them, and doubles as the list to review
+   with the user.
+8. **Feature list:** go through the SP's features (skip-back, chop, resample, pattern, effects, MFX,
    DJ, ...) and mark each: works in Vamp / remapped / off because it clashes. Then add them back in
    that order.
 
