@@ -17,7 +17,7 @@
 #define RXMETER_RAM 0x83FEF2F0u         /* meter.c, receive meter: 2 words + 16 bytes */
 #define KNOB_RAM 0x83FEF310u            /* sampleinfo.c, CTRL knobs: magic + 3 x 2 words: 0x40 bytes */
 #define COMBO_RAM 0x83FEF350u           /* combo.c: 1 word */
-#define VAMP_RAM 0x83FEF360u            /* vamp.c: 0x24 bytes */
+#define VAMP_RAM 0x83FEF360u            /* vamp.c: 0x28 bytes */
 /* Vamp's loop, its undo and its tracks are too big for that: 120 KB of their own below, for which
    payload.ld keeps the code below PAYLOAD_CODE_END (64 KB of code). */
 #define VAMP_LOOP_RAM 0x83FD0000u       /* vamp_state.h struct vamp */

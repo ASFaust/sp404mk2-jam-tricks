@@ -113,6 +113,7 @@ REC off on an empty track is only tested on the PC.
 | Loop and playback | SMPL_TASK, after Roland's handler | vtable word `0x8022D264` → `hook_smpl_event`; plays through `0x80067A68` like a pattern: type 0 pad, `0x14` chromatic |
 | Recognition | panel task, so that it can't hold up the audio | `hook_panel_event` |
 | DEL, COPY, REC on the chromatic page | panel task | `hook_chrom_on_key`, with a pop-up |
+| Bar counter on the chromatic page | panel task | `hook_chrom_draw/update/tick` (slots `0xC8`/`0xCC`/`0xD0`) → `vamp_chrom_title` |
 
 - Play a riff twice, play over it; DEL clears, COPY is x2, REC off/on. Pads and chromatic notes can be mixed.
 - CTRL 1 RIFF (ONCE, TWICE), CTRL 2 METER (AUTO, 4/4, 3/4; only for ONCE), CTRL 3
@@ -204,7 +205,16 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    SETTING's quantize list, to be read in the firmware): 8ths, 16ths, 8th triplets, ... Grid and
    strength are stored per track too.
 3. **A bar counter in chromatic mode:** current bar / total bars (1/4, 2/4, 3/4, 4/4), to see whether
-   what you want to play fits or needs COPY first.
+   what you want to play fits or needs COPY first. **Built** (PC preview): while Vamp runs, the
+   chromatic page's title "CHROMATIC MODE" becomes `VAMP A  2/4`: the selected track, the part playing
+   and the parts in its chain (a "bar" is one part, the unit COPY doubles). Before there is a loop it
+   reads `VAMP`. Hooks on the chromatic page's vtable: slots `0xC8` draw (XPage's empty one), `0xCC`
+   update (`0x80111F98`, which draws the pad cells, the title at y 2 in font 15 and BANK PAD) and
+   `0xD0` tick (`0x80111A90`); after Roland's draw and update the title is drawn again, after his tick
+   only when the text changed (`CHROM_TITLE`, VAMP_RAM + 0x24). Rows 1–15 are erased (row 0 is the CPU
+   meter's; the pad cells start at y 18, from the constructor's tables at `0x8011300C`). Not while an
+   effect is being edited on the page (`Page_HasEfxEdit`). Device: that the tick runs on this page
+   (else the count moves only when Roland redraws), and that nothing else of his is under the title.
 4. **CHANGE LENGTH, a fifth item in the sequence edit menu** (next to MOVE, DELETE, DUPLICATE, REVERSE):
    choose a number of bars with the wheel.
 5. **A third record mode, RESTS:** besides TWICE and ONCE, SUB PAD plays an empty note, a beat that

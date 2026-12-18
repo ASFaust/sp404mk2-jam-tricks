@@ -57,6 +57,9 @@
     X(ChromPage_OnKey,              0x801120D9) \
     X(ChromPage_OnPadDown,          0x80111B39) \
     X(ChromPage_BuildLayout,        0x80111DF9) \
+    X(ChromPage_Draw,               0x80073891) /* vtable slot 0xC8: XPage's empty one */ \
+    X(ChromPage_Update,             0x80111F99) /* slot 0xCC: pad cells, title, BANK PAD */ \
+    X(ChromPage_Tick,               0x80111A91) /* slot 0xD0 */ \
     X(g_chrom_semis_trigger,        0x801AA0A0) \
     X(g_chrom_semis_pitch,          0x801AA0E0) \
     X(g_chrom_semis_page,           0x801AA120) \

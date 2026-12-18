@@ -22,6 +22,7 @@
 #include "ram.h"
 
 int vamp_chrom_key(int key);                    /* vamp.c */
+void vamp_chrom_title(void *page, int from_tick);       /* vamp.c */
 
 #define REG(a) (*(volatile uint32_t *)(a))
 
@@ -38,6 +39,9 @@ const volatile uint8_t chrom_voices = 0;        /* chrom-voices: REMAIN + wheel,
 #define Voice_Release ((void (*)(uint32_t, int))IMP(Voice_Release))         /* (slot, trigger type) */
 #define ChromPage_OnKey ((int (*)(void *, int))IMP(ChromPage_OnKey))
 #define ChromPage_OnPadDown ((void (*)(void *, int, int))IMP(ChromPage_OnPadDown))
+#define ChromPage_Draw ((void (*)(void *))IMP(ChromPage_Draw))
+#define ChromPage_Update ((void (*)(void *))IMP(ChromPage_Update))
+#define ChromPage_Tick ((void (*)(void *, int))IMP(ChromPage_Tick))
 #define REDRAW_FLAGS (*(volatile uint16_t *)IMP(g_redraw_flags))
 #define CHROM_OFFSET (*(volatile int32_t *)IMP(g_param_store_chrom_offset))
 #define SEMIS_TRIGGER ((volatile int32_t *)IMP(g_chrom_semis_trigger))
@@ -274,6 +278,26 @@ int hook_chrom_on_key(void *page, int key)
     if (chrom_layout)
         inkey_update();                         /* the key may have changed scale, root or offset */
     return r;
+}
+
+/* Chromatic page vtable slots 0xC8 draw, 0xCC update, 0xD0 tick (words 0x802214BC..C4), patch vamp:
+   Vamp's bar counter replaces the page's title while it runs (vamp.c vamp_chrom_title). */
+void hook_chrom_draw(void *page)
+{
+    ChromPage_Draw(page);
+    vamp_chrom_title(page, 0);
+}
+
+void hook_chrom_update(void *page)
+{
+    ChromPage_Update(page);
+    vamp_chrom_title(page, 0);
+}
+
+void hook_chrom_tick(void *page, int ms)
+{
+    ChromPage_Tick(page, ms);
+    vamp_chrom_title(page, 1);
 }
 
 /* Chromatic page vtable slot 0xFC (word 0x802214F0). */

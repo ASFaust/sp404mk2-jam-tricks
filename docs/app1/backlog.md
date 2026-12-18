@@ -21,7 +21,9 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
    plus AUTO. Swing is a displacement of where quantized notes land; the grid stays straight (the
    user). Lost on purpose: METER correcting a loop that is still the bare riff (CTRL 1 is SWING
    once a track has notes). Device: knob pick-up after a track change.
-3. **Bar counter on the chromatic page**: current bar / total bars.
+3. ~~**Bar counter on the chromatic page**~~ Built 2026-12-18, PC preview: the page's title becomes
+   `VAMP A  2/4` (track, part playing / parts). Device: the counter moves with the loop (the page's
+   tick), nothing of Roland's sits under the title, the effect display still covers it.
 4. **CHANGE LENGTH** in the sequence edit menu: a number of bars, chosen with the wheel.
 5. **Third record mode: SUB PAD rests** (working name), besides TWICE and ONCE.
 6. **Recording over a running beat**: free of its meter, only aligned; a new track uses the same

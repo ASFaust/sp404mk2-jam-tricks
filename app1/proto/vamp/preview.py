@@ -56,7 +56,8 @@ IMP_DEF(Knob_ToEffect, zero) IMP_DEF(Efx_Get, zero) IMP_DEF(g_efx, efx) IMP_DEF(
 IMP_DEF(g_current_page, &current_page) IMP_DEF(g_redraw_flags, &redraw_flags) IMP_DEF(Popup_Show, popup)
 IMP_DEF(SmplTask_OnEvent, smpl) IMP_DEF(Task_SetBits, zero) IMP_DEF(g_smpl_task, pick)
 IMP_DEF(Note_Play, note_play) IMP_DEF(ChromMode_ForPad, zero) IMP_DEF(g_sys_time_ms, &sys_ms)
-IMP_DEF(PadStore_Get, zero) IMP_DEF(g_pad_store, pick)
+IMP_DEF(PadStore_Get, zero) IMP_DEF(g_pad_store, pick) IMP_DEF(Ctx_Begin, nop) IMP_DEF(Ctx_End, nop)
+void vamp_chrom_title(void *page, int from_tick);
 
 void cpage_redraw(void) {}
 void cpage_user_activity(void) {}
@@ -115,6 +116,22 @@ int main(void)
         } else if (sscanf(line, "knob %d %d", &p, &q) == 2) {
             sys_ms += 1000;                         /* past the pot jitter guard */
             vamp_page.knob(p, q);
+        } else if (sscanf(line, "chrom %63s", a) == 1) {
+            /* Roland's chromatic page (its pad cells, from its constructor's tables), then our title */
+            void *page[16] = {0};
+            page[0x34 / 4] = pick;
+            printf("frame-start %s\n", a);
+            color = 1;
+            printf("clear\n");
+            gfx_font(0, 15);
+            gfx_text_centred(0, 64, 2, "CHROMATIC MODE");
+            for (int i = 0; i < 16; i++)
+                gfx_frame(0, 8 + 19 * (i % 4), 18 + 11 * (i / 4), 27 + 19 * (i % 4), 29 + 11 * (i / 4));
+            uint16_t was = current_page;
+            current_page = 0x18;
+            vamp_chrom_title(page, 0);
+            current_page = was;
+            printf("frame-end\n");
         } else if (sscanf(line, "draw %63s", a) == 1) {
             printf("frame-start %s\n", a);
             color = 1;
@@ -222,12 +239,12 @@ def scenes():
     s = ["t 0.5", "draw listening"] + riff(1, a, step) + riff(1 + n * step, a, step)
     length = n * step
     t = 1 + 3 * length
-    s += [f"t {t:.3f}", "draw a_loop"]
+    s += [f"t {t:.3f}", "draw a_loop", "chrom chromatic:_1_part"]
     s += ["key 35", f"t {t + 0.5 * length:.3f}"]                      # COPY: x2
     s += riff(1 + 4 * length + 0.5 * step, [60, 62, 63, 62], 2 * step)  # a part B over the second half
     t = 1 + 6 * length
     s += [f"t {t:.3f}", "draw two_parts"]
-    s += ["key 35", f"t {t + 0.3:.3f}", "draw x2_again"]
+    s += ["key 35", f"t {t + 0.3:.3f}", "draw x2_again", "chrom chromatic:_x4"]
     s += ["key 64", "t %.3f" % (t + 0.35), "draw wheel:_select"]
     s += ["key 64", "t %.3f" % (t + 0.4), "draw wheel:_next_part"]
     s += ["key 49", "t %.3f" % (t + 0.45), "draw press:_menu"]

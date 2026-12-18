@@ -22,6 +22,8 @@
 #define PickStore_Get ((int (*)(void *, int, int))IMP(PickStore_Get))
 #define PICK_STORE ((void *)IMP(g_pick_store))
 #define Page_HasEfxEdit ((int (*)(void *))IMP(Page_HasEfxEdit))
+#define Ctx_Begin ((void (*)(cpage_ctx *))IMP(Ctx_Begin))      /* saves the surface state */
+#define Ctx_End ((void (*)(cpage_ctx *))IMP(Ctx_End))
 #define EfxEdit_OpenOn ((void (*)(void *, int))IMP(EfxEdit_OpenOn))
 #define Knob_ToEffect ((int (*)(void *, int, int))IMP(Knob_ToEffect))
 #define Efx_Get ((int (*)(void *, int, int))IMP(Efx_Get))
@@ -57,6 +59,8 @@ extern volatile uint32_t vamp_on, vamp_ready;       /* hooks.S: 0 at power-on */
 #define KNOB_POS ((volatile uint8_t *)(VAMP_RAM + 0x10))       /* CTRL 1..3: last position taken */
 #define KNOB_MS ((volatile uint32_t *)(VAMP_RAM + 0x14))       /* and when */
 #define EFFECT_OPENED (*(volatile uint32_t *)(VAMP_RAM + 0x20))        /* its button is still down */
+#define CHROM_TITLE (*(volatile uint32_t *)(VAMP_RAM + 0x24))  /* what the chromatic page's title shows */
+#define TITLE_NONE 0xFFFFFFFFu          /* nothing of ours drawn yet */
 #define SYS_MS (*(volatile uint32_t *)IMP(g_sys_time_ms))
 
 /* ---- audio interrupt ---- */
@@ -147,6 +151,7 @@ void vamp_enter(void)
     SHOWN = 0;
     EFFECT_OPENED = 0;
     DRAWN = 0;
+    CHROM_TITLE = TITLE_NONE;
     SPLASH = 1;
     SPLASH_START = V->clock;
     V->sel_on = V->menu = V->sel = V->item = 0;         /* the state isn't cleared at power-on */
@@ -619,6 +624,66 @@ static void draw_tracks(cpage_ctx *ctx)
         }
         gfx_color(ctx, GFX_ON);
     }
+}
+
+/* ---- the chromatic page while Vamp runs ----
+   Its title line ("CHROMATIC MODE", font 15 at y 2, above the pad cells at y 18) becomes the selected
+   track and its part playing / parts: "VAMP A  2/4", to see whether a line fits or wants COPY.
+   chrom.c calls this after Roland's draw and update (always: they drew his title) and after his
+   tick (only when the text changed). */
+#define PAGE_CTX_OF(page) (((cpage_ctx **)(page))[0x34 / 4])
+
+static uint32_t chrom_title(void)
+{
+    if (!V->looping)
+        return 0;
+    int k = V->track, cells = V->tracks[k].cells;   /* read once: SMPL_TASK may change them */
+    if (cells < 1 || cells > MAX_CELLS)
+        return 0;
+    int cell = (vamp_pass(V->clock) - V->tracks[k].first) % cells;
+    if (cell < 0)
+        cell += cells;
+    return 1u << 31 | (uint32_t)k << 16 | (uint32_t)cell << 8 | (uint32_t)cells;
+}
+
+int vamp_chrom_title_text(uint32_t title, char *buf)    /* also for the PC preview */
+{
+    char *p = put(buf, "VAMP");
+    if (title >> 31) {
+        *p++ = ' ';
+        *p++ = (char)('A' + (title >> 16 & 0xFF));
+        *p++ = ' ';
+        *p++ = ' ';
+        p = put_int(p, (title >> 8 & 0xFF) + 1);
+        *p++ = '/';
+        p = put_int(p, title & 0xFF);
+    }
+    *p = 0;
+    return (int)(p - buf);
+}
+
+void vamp_chrom_title(void *page, int from_tick)
+{
+    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop || CURRENT_PAGE != PAGE_CHROMATIC)
+        return;
+    cpage_ctx *ctx = PAGE_CTX_OF(page);
+    if (!ctx || Page_HasEfxEdit(page))  /* the effect display has the screen */
+        return;
+    uint32_t title = chrom_title();
+    if (from_tick && title == CHROM_TITLE)
+        return;
+    CHROM_TITLE = title;
+    char buf[24];
+    vamp_chrom_title_text(title, buf);
+    if (from_tick)
+        Ctx_Begin(ctx);
+    gfx_color(ctx, GFX_OFF);
+    gfx_fill(ctx, 0, 1, GFX_W - 1, 15);         /* row 0 is the CPU meter's */
+    gfx_color(ctx, GFX_ON);
+    gfx_font(ctx, FONT_PBOLD);                  /* Roland's title font */
+    gfx_text_centred(ctx, GFX_W / 2, 2, buf);
+    if (from_tick)
+        Ctx_End(ctx);
 }
 
 static void vamp_draw(cpage_ctx *ctx)
