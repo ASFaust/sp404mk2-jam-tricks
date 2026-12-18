@@ -181,7 +181,8 @@ Everything from 2026-12-17/18 night and since, tested on the PC only:
    Vamp's or an allowed one, the screen isn't blank past a pop-up, the loop runs.
 4. **Chromatic in Vamp on SHIFT + pad 4**, overriding Roland's chromatic page while in Vamp.
 5. **Pause** Vamp's playback (key to be chosen by the user).
-6. Idea, not planned: **a tape layer** (record the input into a loop in sync with Vamp). Feasible in
+6. **Tape looper** (the user, 2026-12-18): record the input into a loop in sync with Vamp, Vamp as a
+   hybrid tape and pattern looper. Big; research first (memory, playback path). Feasible in
    principle: APP1 receives either the mix or the input alone (ROUTING), as skip-back and the
    sampler do (audio-routing.md); limits: one source at a time, memory, feedback with Mix.
 
