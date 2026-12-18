@@ -454,6 +454,10 @@ def vamp(sym):
         (0x800BD5A0, bytes.fromhex("2de9f04182b04578"),
          bytes.fromhex("dff800f0") + word(sym["hook_note_capture"] | 1),
          "note capture: 'push.w; sub sp; ldrb r5' -> 'ldr.w pc, [pc]' + address of hook_note_capture"),
+        (0x8002A7C8, bytes.fromhex("2de9f04f85b048f6"),
+         bytes.fromhex("dff800f0") + word(sym["hook_bank_lights"] | 1),
+         "BankLights: 'push.w; sub sp; movw r7' (its first half) -> 'ldr.w pc, [pc]' + address of "
+         "hook_bank_lights (the tracks on the BANK LEDs while Vamp's page shows)"),
         (0x80050E9C, bytes.fromhex("a0202946f6f756f9"),
          bytes.fromhex("dff800f0") + word(sym["hook_sub_pad"] | 1),
          "PadEvent_Handle, SUB PAD: 'movs r0, #0xa0; mov r1, r5; bl Pad_PlayCurrent' -> 'ldr.w pc, [pc]' + "

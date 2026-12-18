@@ -199,6 +199,26 @@ hook_sub_pad:
 1:      ldr     r12, =imp_PadEvent_SubPad_cont
         ldr.w   pc, [r12]
 
+/* Roland's BankLights (0x8002A7C8): the five BANK LEDs from the bank and the page, run when bit 3
+   of g_redraw_flags is set. The vamp patch replaced its first 10 bytes ('push.w {r4-r11, lr};
+   sub sp, #0x14; movw r7, #0x8a24') with a jump here. Roland's lights first, then vamp_bank_lights
+   (vamp.c) puts the tracks on them while Vamp's page shows. */
+        .global hook_bank_lights
+        .thumb_func
+hook_bank_lights:
+        push    {r4, lr}
+        bl      bank_lights_roland
+        bl      vamp_bank_lights
+        pop     {r4, pc}
+
+        .thumb_func
+bank_lights_roland:                         @ the replaced instructions, then on at 0x8002A7D2
+        push.w  {r4, r5, r6, r7, r8, r9, r10, r11, lr}
+        sub     sp, #0x14
+        movw    r7, #0x8a24
+        ldr     r12, =imp_BankLights_cont
+        ldr.w   pc, [r12]
+
         .ltorg
 
 /* Vamp's two words that must be 0 at power-on. ram.h's blocks keep garbage then; the payload is

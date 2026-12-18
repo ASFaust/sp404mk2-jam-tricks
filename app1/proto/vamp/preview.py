@@ -56,7 +56,9 @@ IMP_DEF(Knob_ToEffect, zero) IMP_DEF(Efx_Get, zero) IMP_DEF(g_efx, efx) IMP_DEF(
 IMP_DEF(g_current_page, &current_page) IMP_DEF(g_redraw_flags, &redraw_flags) IMP_DEF(Popup_Show, popup)
 IMP_DEF(SmplTask_OnEvent, smpl) IMP_DEF(Task_SetBits, zero) IMP_DEF(g_smpl_task, pick)
 IMP_DEF(Note_Play, note_play) IMP_DEF(ChromMode_ForPad, zero) IMP_DEF(g_sys_time_ms, &sys_ms)
-IMP_DEF(PadStore_Get, zero) IMP_DEF(g_pad_store, pick) IMP_DEF(Ctx_Begin, nop) IMP_DEF(Ctx_End, nop)
+static int lights[2][5];                    /* BANK A..E: mode, level (Key_Light) */
+static void key_light(int key, int mode, int level) { lights[0][key - 0x25] = mode; lights[1][key - 0x25] = level; }
+IMP_DEF(PadStore_Get, zero) IMP_DEF(g_pad_store, pick) IMP_DEF(Ctx_Begin, nop) IMP_DEF(Ctx_End, nop) IMP_DEF(Key_Light, key_light)
 void vamp_chrom_title(void *page, int from_tick);
 
 void cpage_redraw(void) {}
@@ -125,6 +127,8 @@ int main(void)
             printf("clear\n");
             gfx_font(0, 15);
             gfx_text_centred(0, 64, 2, "CHROMATIC MODE");
+            gfx_font(0, 29);
+            gfx_text(0, 91, 20, "BANK PAD");
             for (int i = 0; i < 16; i++)
                 gfx_frame(0, 8 + 19 * (i % 4), 18 + 11 * (i / 4), 27 + 19 * (i % 4), 29 + 11 * (i / 4));
             uint16_t was = current_page;

@@ -40,11 +40,16 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
 
 Device: round 2 and the fixes of `903b52b`/`d1070dd` work ("works beautifully"). In my order:
 
-1. **The chromatic page's VAMP x/y** covers Roland's scale text (PENTATONIC etc.): move it to the free
-   space at the bottom right of that page.
-2. **BUS FX** must work on Vamp's page (on the chromatic page it already does).
-3. **REMAIN + pad** must work on Vamp's page.
-4. **BANK lights** for the tracks.
+1. ~~**The chromatic page's VAMP x/y**~~ Built 2026-12-18, PC preview: two small lines at the bottom right
+   (x 90.., y 49..; `VAMP A` over `2/4`), Roland's title row (with the scale) stays. Device: nothing of
+   Roland's in that corner.
+2. ~~**BUS FX**~~ and 3. ~~**REMAIN + pad**~~ Built 2026-12-18 (build only): Vamp's page took every key it
+   didn't use; both keys now go to `TopScreen_HandleKey`, down and up, as on the top screen. Device: BUS FX,
+   SHIFT + BUS FX (its page, and back), REMAIN + pad.
+4. ~~**BANK lights**~~ Built 2026-12-18 (build only): `BankLights` (`0x8002A7C8`, runs on redraw flag bit 3)
+   hooked at its entry; after Roland's values, Vamp's page sets the five through `Key_Light` (`0x800D4910`):
+   selected track full, others with notes half (`0x60`), muted ones mode 2 (Roland's F-J mode, probably
+   blinking), empty dim. Device: whether 0x60 shows as half and mode 2 blinks; the lights after leaving.
 5. **Chromatic page in Vamp:** the VALUE wheel (an encoder) becomes pitch bend; scrolling the keys moves
    to a CTRL knob (absolute is fine there); CTRL no longer opens the effects on that page.
 6. **Track B over a running beat** doesn't work well yet: a 3-beat arp over a 4/4 track A rarely

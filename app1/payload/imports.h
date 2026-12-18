@@ -121,6 +121,8 @@
     X(SeqClock_Tick_cont,           0x80004F79) /* after the 8 bytes vamp replaces */ \
     X(Pad_PlayCurrent,              0x80047151) /* (0xA0, velocity): SUB PAD plays the current pad */ \
     X(PadEvent_SubPad_cont,         0x80050EA5) /* PadEvent_Handle after SUB PAD's call of it */ \
+    X(BankLights_cont,              0x8002A7D3) /* BankLights after the 10 bytes vamp replaces */ \
+    X(Key_Light,                    0x800D4911) /* (key, mode, level): a button LED, sent if changed */ \
     X(g_seq_state,                  0x80592244) \
     X(NoteCapture_cont,             0x800BD5A9) /* after the 8 bytes vamp replaces */ \
     X(SmplTask_OnEvent,             0x80194739) /* SMPL_TASK vtable slot 0x20: pads, pattern notes, ... */ \

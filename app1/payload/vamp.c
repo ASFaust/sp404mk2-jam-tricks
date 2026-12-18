@@ -115,6 +115,27 @@ void vamp_capture(const uint8_t *e)
     vamp_note(V->clock, on, pad, note, on ? e[3] : 0);
 }
 
+/* hooks.S hook_bank_lights, after Roland has set the BANK LEDs (panel task). On Vamp's page they are
+   the tracks: the selected one full, others with notes half, muted ones blink, empty ones dim.
+   Levels and modes from Roland's: 0x1F dim, 0xFF full; mode 1 lit, 2 as for banks F-J. */
+#define Key_Light ((void (*)(int, int, int))IMP(Key_Light))
+extern const struct cpage vamp_page;
+void vamp_bank_lights(void)
+{
+    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop || cpage_current() != &vamp_page)
+        return;
+    for (int k = 0; k < TRACKS; k++) {
+        int notes = V->looping && V->tracks[k].n > 0, mode = 0, level = 0x1F;
+        if (k == V->track)
+            mode = 1, level = 0xFF;
+        else if (notes && (V->muted >> k & 1))
+            mode = 2, level = 0x60;
+        else if (notes)
+            mode = 1, level = 0x60;
+        Key_Light(KEY_BANK_A + k, mode, level);
+    }
+}
+
 /* hooks.S hook_sub_pad, SMPL_TASK: SUB PAD pressed (velocity) or released (0). In ONCE + RESTS while
    listening it is a rest: heard for the timing, and the current pad doesn't sound. 1 = taken. */
 int vamp_sub_pad(int velocity)
@@ -410,6 +431,7 @@ static void vamp_tick(int ms)
     }
     if (sum != DRAWN) {
         DRAWN = sum;
+        vamp_bank_lights();             /* tracks, mutes, the selection may have changed */
         cpage_user_activity();          /* the page moves: the screen saver would draw over it */
         cpage_redraw();
     }
@@ -713,6 +735,9 @@ static uint32_t chrom_title(void)
     return 1u << 31 | (uint32_t)k << 16 | (uint32_t)cell << 8 | (uint32_t)cells;
 }
 
+#define CHROM_TAG_X 90                  /* right of the pad cells (x 8..84) */
+#define CHROM_TAG_Y 49
+
 int vamp_chrom_title_text(uint32_t title, char *buf)    /* also for the PC preview */
 {
     char *p = put(buf, "VAMP");
@@ -745,13 +770,29 @@ void vamp_chrom_title(void *page, int from_tick)
     CHROM_TITLE = title;
     char buf[24];
     vamp_chrom_title_text(title, buf);
+    char *parts = buf;                          /* "VAMP A  2/4": the track above, the part below */
+    while (*parts && *parts != '/')
+        parts++;
+    while (parts > buf && parts[-1] != ' ')
+        parts--;
+    if (parts > buf && *parts) {
+        char *end = parts;
+        while (end > buf && end[-1] == ' ')
+            end--;
+        *end = 0;
+    } else {
+        parts = 0;
+    }
     if (from_tick)
         Ctx_Begin(ctx);
+    /* Bottom right, which Roland leaves empty: its title row shows the scale and must stay. */
     gfx_color(ctx, GFX_OFF);
-    gfx_fill(ctx, 0, 1, GFX_W - 1, 15);         /* row 0 is the CPU meter's */
+    gfx_fill(ctx, CHROM_TAG_X, CHROM_TAG_Y, GFX_W - 1, GFX_H - 1);
     gfx_color(ctx, GFX_ON);
-    gfx_font(ctx, FONT_PBOLD);                  /* Roland's title font */
-    gfx_text_centred(ctx, GFX_W / 2, 2, buf);
+    gfx_font(ctx, FONT_3X5);
+    gfx_text_right(ctx, GFX_W - 1, CHROM_TAG_Y + 1, buf);
+    if (parts)
+        gfx_text_right(ctx, GFX_W - 1, CHROM_TAG_Y + 8, parts);
     if (from_tick)
         Ctx_End(ctx);
 }
@@ -912,12 +953,23 @@ static int sample_row_key(int down, int key)
     return 1;
 }
 
+/* Keys that are Roland's as on the top screen, down and up: BUS FX (which bus the effect buttons
+   show; SHIFT + BUS FX its page) and REMAIN (+ pad). Its handler takes them, release included. */
+static int roland_key(int down, int key)
+{
+    if (key != KEY_BUS_FX && key != KEY_REMAIN)
+        return 0;
+    TopScreen_HandleKey(cpage_object(), down, key);
+    REDRAW_FLAGS = 0xFFFF;
+    return 1;
+}
+
 /* DEL, and BANK while DEL is held, were all ours on the way down: Roland doesn't see them come up */
 static int vamp_key_up(int key)
 {
     if (key == KEY_DEL || (Key_IsHeld(KEY_DEL) && key >= KEY_BANK_A && key <= KEY_BANK_E))
         return 1;
-    return effect_key(0, key) || sample_row_key(0, key);
+    return effect_key(0, key) || sample_row_key(0, key) || roland_key(0, key);
 }
 
 /* The VALUE wheel: on an empty track the record mode, else it selects a part (sequence edit) */
@@ -948,7 +1000,7 @@ static int vamp_key_down(int key)
         V->cmd_stop = 1;
         return 0;                       /* page.c: back */
     }
-    if (sample_row_key(1, key))
+    if (sample_row_key(1, key) || roland_key(1, key))
         return 1;
     if (vamp_ready && !V->cmd_start && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
