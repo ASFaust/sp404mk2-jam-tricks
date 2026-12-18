@@ -36,11 +36,11 @@ volatile uint32_t vamp_on = 1, vamp_ready = 1;
 extern const struct cpage vamp_page;
 void vamp_panel_tick(void);
 
-static int shift, color = 1;
+static int shift, del, color = 1;
 static uint16_t current_page = 93, redraw_flags;
 static uint32_t sys_ms, efx[16], pick[4];
 
-static int key_is_held(int k) { return k == KEY_SHIFT && shift; }
+static int key_is_held(int k) { return (k == KEY_SHIFT && shift) || (k == KEY_DEL && del); }
 static void nop(void) {}
 static int zero(void) { return 0; }
 static int get_page(void) { return 93; }
@@ -111,8 +111,10 @@ int main(void)
         } else if (sscanf(line, "off %d %d", &p, &q) == 2) {
             vamp_note(now, 0, p, q, 0);
         } else if (sscanf(line, "key %d", &p) == 1) {
+            del |= p == KEY_DEL;                    /* held until its "up" */
             vamp_page.key_down(p);
         } else if (sscanf(line, "up %d", &p) == 1) {
+            del &= p != KEY_DEL;
             vamp_page.key_up(p);
         } else if (sscanf(line, "shift %d", &p) == 1) {
             shift = p;
@@ -242,6 +244,8 @@ def scenes():
     step, n = 0.25, 8
     a = [48, 51, 55, 51, 53, 51, 55, 58]
     s = ["t 0.5", "draw listening", "key 64", "key 64", "t 0.55", "draw wheel:_RESTS", "key 63", "key 63"]
+    s += ["t 0.6", "on 5 48 100", "t 0.65", "off 5 48", "key 26", "t 0.7", "up 26", "t 0.75",
+          "draw DEL_alone:_listener_reset"]
     s += riff(1, a, step) + riff(1 + n * step, a, step)
     length = n * step
     t = 1 + 3 * length

@@ -103,7 +103,8 @@ should still be reachable (skip-back, chop, START/END, EXT SOURCE, ...); some ge
 chromatic page, REC); a few must be off because they clash. Approach: add features back one at a
 time, each with its key map checked, rather than letting everything through and removing.
 
-1. **Listener reset on DEL:** DEL pressed and let go alone (no pad, BANK or SHIFT in between) resets
+1. ~~**Listener reset on DEL:**~~ Built 2026-12-18 (preview): `del_alone`, checked in the panel tick when
+   DEL is let go; `toast()` draws the box on Vamp's page. DEL pressed and let go alone (no pad, BANK or SHIFT in between) resets
    the listener. As a small pop-up like chromatic's "POLY x VOICES", not a full-screen message: it's
    the most transient state there is. (Frees START/END for item 2.)
 2. **START/END:** Roland's page for the current sample's start, end and loop point, from Vamp, and
@@ -127,6 +128,14 @@ time, each with its key map checked, rather than letting everything through and 
    Vamp's state through QEMU's gdb stub, and grab the OLED. A table of Roland's pages with the edges
    Vamp should have (key -> page, EXIT -> back to Vamp) drives them, and doubles as the list to review
    with the user.
+   State 2026-12-18 night: blocked on the build machine. QEMU 11.1.2 needs glib >= 2.66 and its
+   headers; this machine (Ubuntu 20.04) has glib 2.64 and no -dev packages (no pkg-config, ffi,
+   pcre2, pixman headers). Getting a newer glib (a conda/micromamba env in /opt, or glib's source)
+   was not allowed without the user's OK. QEMU source v11.1.2 and dm-404 are cloned in the
+   session scratchpad; a Python 3.9 venv with meson/ninja/pkgconf exists there too. Needs from the
+   user: an OK to install the build dependencies (apt -dev packages plus a newer glib, or a
+   conda env), or a machine where QEMU 11 builds.
+   The pages table to review: [vamp-pages.md](topics/vamp-pages.md).
 8. **Feature list:** go through the SP's features (skip-back, chop, resample, pattern, effects, MFX,
    DJ, ...) and mark each: works in Vamp / remapped / off because it clashes. Then add them back in
    that order.

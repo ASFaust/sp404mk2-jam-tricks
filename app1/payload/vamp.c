@@ -109,6 +109,7 @@ void vamp_capture(const uint8_t *e)
         return;
     int on = e[3] != 0xFF && e[3] != 0;
     if (on && type != CAPTURED_MIDI && Key_IsHeld(KEY_DEL)) {  /* DEL + pad on the chromatic page */
+        V->del_alone = 0;
         vamp_delete_key(pad, note);
         return;
     }
@@ -218,12 +219,15 @@ void vamp_enter(void)
 static void bend_tick(void);
 
 /* From hook_panel_event (meter.c), every 10 ms, on every page */
+static void del_tick(void);
+
 void vamp_panel_tick(void)
 {
     if (vamp_on && vamp_ready)
         bend_tick();
     if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
         return;
+    del_tick();
     int lit = Key_IsHeld(KEY_SHIFT) && tracks_page();
     if (lit != V->shift_lit) {          /* SHIFT pressed or let go: Roland redraws the BANK keys, */
         V->shift_lit = (uint8_t)lit;    /* and hook_bank_lights puts the tracks over them or not */
@@ -287,6 +291,7 @@ static const char *clear_track(int k, char *buf)
 static const char *command(int key, char *buf)
 {
     if (Key_IsHeld(KEY_DEL) && key != KEY_DEL) {
+        V->del_alone = 0;               /* DEL + something: not the listener reset */
         if (key >= KEY_BANK_A && key <= KEY_BANK_E)
             return clear_track(key - KEY_BANK_A, buf);
         if (key == KEY_SHIFT) {
@@ -305,11 +310,9 @@ static const char *command(int key, char *buf)
         return key == KEY_PATTERN_SELECT ? undo() : 0;
     }
     switch (key) {
-    case KEY_DEL:
+    case KEY_DEL:                       /* alone, let go: the listener reset (del_tick) */
+        V->del_alone = 1;
         return "";
-    case KEY_START_END:
-        V->forget_asked++;
-        return "VAMP: LISTENER RESET";
     case KEY_COPY:
         if (!V->looping)
             return "VAMP: NO LOOP YET";
@@ -328,6 +331,47 @@ static void popup(const char *text, int ms)
 {
     Popup_Show(text, ms);
     V->popup_at = V->clock | 1;
+}
+
+/* A small message in a box over Vamp's page, which stays under it (TOAST_S); elsewhere Roland's pop-up */
+#define TOAST_S 1.0f
+static void toast(const char *text)
+{
+    if (cpage_current() != &vamp_page) {
+        popup(text, POPUP_MS);
+        return;
+    }
+    V->toast = text;
+    V->toast_at = V->clock | 1;
+    cpage_redraw();
+}
+
+static int toast_on(void)
+{
+    return V->toast_at && (uint32_t)(V->clock - V->toast_at) < (uint32_t)TK(TOAST_S);
+}
+
+static void draw_toast(cpage_ctx *ctx)
+{
+    if (!toast_on() || !V->toast)
+        return;
+    int x0 = 16, x1 = GFX_W - 17, y0 = 22, y1 = 38;
+    gfx_color(ctx, GFX_OFF);
+    gfx_fill(ctx, x0, y0, x1, y1);
+    gfx_color(ctx, GFX_ON);
+    gfx_frame(ctx, x0, y0, x1, y1);
+    gfx_font(ctx, FONT_P);
+    gfx_text_centred(ctx, GFX_W / 2, y0 + 4, V->toast);
+}
+
+/* DEL let go after it was pressed alone: the listener forgets what it heard. Panel tick, both pages. */
+static void del_tick(void)
+{
+    if (!V->del_alone || Key_IsHeld(KEY_DEL))
+        return;
+    V->del_alone = 0;
+    V->forget_asked++;
+    toast("LISTENER RESET");
 }
 
 static void show(const char *text, int own_page)
@@ -488,7 +532,7 @@ static void vamp_tick(int ms)
     int32_t now = V->clock;
     uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
     sum = sum * 31 + V->want_swing * 2u + V->want_grid * 256u + (V->looping && T->n == 0);
-    sum = sum * 31 + V->chords * 2u + (Key_IsHeld(KEY_SHIFT) != 0);     /* SHIFT: the second knob page */
+    sum = sum * 31 + V->chords * 2u + (Key_IsHeld(KEY_SHIFT) != 0) + 4u * (uint32_t)toast_on();     /* SHIFT: the second knob page */
     sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
     sum = sum * 31 + V->track * 64u + V->muted;
     for (int k = 0; k < TRACKS; k++)
@@ -946,6 +990,7 @@ static void vamp_draw(cpage_ctx *ctx)
             draw_listening(ctx);
         }
     }
+    draw_toast(ctx);
     if (t < T_END)
         splash_draw(ctx, t);
 }
@@ -977,6 +1022,7 @@ static int vamp_pad(void *page, int down, int pad, int velocity)
         return 1;
     }
     if (Key_IsHeld(KEY_DEL)) {          /* DEL + pad: its notes leave the track; it doesn't sound */
+        V->del_alone = 0;
         if (down && vamp_ready && pad >= 0 && pad < 16)
             delete_pad(PadStore_Get(PAD_STORE, 0, 0) * 16 + pad);
         return 1;
@@ -1140,7 +1186,7 @@ static int vamp_key_down(int key)
     }
     int held_del = Key_IsHeld(KEY_DEL);
     const char *text = command(key, buf);
-    if (held_del || key == KEY_DEL || key == KEY_START_END) {   /* the page shows the rest itself */
+    if (held_del || key == KEY_DEL) {   /* the page shows the rest itself */
         show(text, 1);
         return 1;
     }

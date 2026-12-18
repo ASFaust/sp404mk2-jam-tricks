@@ -138,6 +138,9 @@ struct vamp {
     uint8_t want_cells;                 /* the panel task's: LENGTH being chosen */
     uint8_t wheel_keys;                 /* the wheel came as keys 0x3F/0x40: ignore it as an encoder */
     uint8_t shift_lit;                  /* the panel's: BANK lights show the tracks (SHIFT held) */
+    volatile uint8_t del_alone;         /* DEL is down and nothing else was pressed with it (yet) */
+    const char *toast;                  /* the panel's: a small message over Vamp's page, */
+    int32_t toast_at;                   /* since this clock (0 = none) */
 
     /* undo (vamp_undo.c): a ring of snapshots of the loop */
     volatile uint32_t undo_n;           /* entries; read by the panel task for its pop-up */

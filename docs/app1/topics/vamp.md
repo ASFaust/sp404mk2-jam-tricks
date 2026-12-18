@@ -56,8 +56,8 @@ the last column.
 | DEL (held) + BANK A–E | Clear that track (built 2026-12-18, see "Tracks") | yes | Enter: selected track |
 | DEL + SHIFT, SHIFT + DEL | Clear all tracks and the tempo | yes | |
 | DEL + pad | Delete that pad's notes (on the chromatic page: that note) from the selected track | yes | |
-| DEL alone | Nothing | yes | |
-| START/END | Reset the listener: forget what it heard, the loop stays | yes | |
+| DEL alone (pressed and let go, nothing with it) | Reset the listener: forget what it heard, the loop stays. A small box over Vamp's page for 1 s (Roland's pop-up on the chromatic page). Round 5, the user: was START/END | yes | |
+| START/END | Nothing yet (round 5: to become Roland's START/END page) | yes | |
 | COPY | x2 | yes | `x` |
 | SHIFT + PATTERN SELECT | Undo (printed on the device); built, see "Undo" | yes | none |
 | REC SETTING | SINGLE / CHORD | yes | `c` |
