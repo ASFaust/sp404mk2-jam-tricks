@@ -60,7 +60,7 @@
     X(ChromPage_BuildLayout,        0x80111DF9) \
     X(ChromPage_Draw,               0x80073891) /* vtable slot 0xC8: XPage's empty one */ \
     X(ChromPage_Update,             0x80111F99) /* slot 0xCC: pad cells, title, BANK PAD */ \
-    X(ChromPage_Tick,               0x80111A91) /* slot 0xD0 */ \
+    X(XPage_Tick,                   0x800735B1) /* slot 0x5C (message 8): 0xD0(50), then the items */ \
     X(g_chrom_semis_trigger,        0x801AA0A0) \
     X(g_chrom_semis_pitch,          0x801AA0E0) \
     X(g_chrom_semis_page,           0x801AA120) \
@@ -122,6 +122,7 @@
     X(SeqClock_Tick_cont,           0x80004F79) /* after the 8 bytes vamp replaces */ \
     X(Pad_PlayCurrent,              0x80047151) /* (0xA0, velocity): SUB PAD plays the current pad */ \
     X(PadEvent_SubPad_cont,         0x80050EA5) /* PadEvent_Handle after SUB PAD's call of it */ \
+    X(PadEvent_Play4_cont,          0x80050CC5) /* PadEvent_Handle after its type-4 call of it */ \
     X(BankLights_cont,              0x8002A7D3) /* BankLights after the 10 bytes vamp replaces */ \
     X(Key_Light,                    0x800D4911) /* (key, mode, level): a button LED, sent if changed */ \
     X(ChromPage_Knob,               0x80112969) /* chromatic page slot 0xE4 (page, knob, value): the effects */ \

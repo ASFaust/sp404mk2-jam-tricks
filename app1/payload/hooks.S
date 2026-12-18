@@ -211,6 +211,28 @@ hook_sub_pad:
 1:      ldr     r12, =imp_PadEvent_SubPad_cont
         ldr.w   pc, [r12]
 
+/* The other call in PadEvent_Handle, for event type 4 (how SUB PAD comes in normal play: pad 0xA0;
+   other pads come here too): 'mov r0, r4; mov r1, r5; bl Pad_PlayCurrent' at 0x80050CBC, r4 = pad,
+   r5 = velocity. Replaced by a jump here; SUB PAD goes through vamp_sub_pad as above. On at
+   0x80050CC4. */
+        .global hook_sub_pad4
+        .thumb_func
+hook_sub_pad4:
+        cmp     r4, #0xa0
+        bne     2f
+        mov     r0, r5
+        bl      vamp_sub_pad
+        cbnz    r0, 1f
+2:      mov     r0, r4
+        mov     r1, r5
+        ldr     r3, =imp_Pad_PlayCurrent
+        ldr     r3, [r3]
+        blx     r3
+1:      ldr     r12, =imp_PadEvent_Play4_cont
+        ldr.w   pc, [r12]
+
+        .ltorg
+
 /* Roland's BankLights (0x8002A7C8): the five BANK LEDs from the bank and the page, run when bit 3
    of g_redraw_flags is set. The vamp patch replaced its first 10 bytes ('push.w {r4-r11, lr};
    sub sp, #0x14; movw r7, #0x8a24') with a jump here. Roland's lights first, then vamp_bank_lights

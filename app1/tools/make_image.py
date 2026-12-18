@@ -454,8 +454,9 @@ def vamp(sym):
          "chromatic page vtable slot 0xC8 (draw, XPage's empty one) -> hook_chrom_draw (Vamp's bar counter)"),
         (0x802214C0, word(0x80111F99), word(sym["hook_chrom_update"] | 1),
          "chromatic page vtable slot 0xCC (update: cells, title) -> hook_chrom_update (Vamp's bar counter)"),
-        (0x802214C4, word(0x80111A91), word(sym["hook_chrom_tick"] | 1),
-         "chromatic page vtable slot 0xD0 (tick) -> hook_chrom_tick (Vamp's bar counter)"),
+        (0x80221450, word(0x800735B1), word(sym["hook_chrom_tick"] | 1),
+         "chromatic page vtable slot 0x5C (XPage_Tick: page tick, then items) -> hook_chrom_tick "
+         "(Vamp's bar counter after the items)"),
         (0x80004F70, bytes.fromhex("f0b581b042f24424"),
          bytes.fromhex("dff800f0") + word(sym["hook_seq_clock"] | 1),
          "SeqClock_Tick: 'push; sub sp; movw r4' -> 'ldr.w pc, [pc]' + address of hook_seq_clock"),
@@ -470,6 +471,10 @@ def vamp(sym):
          bytes.fromhex("dff800f0") + word(sym["hook_sub_pad"] | 1),
          "PadEvent_Handle, SUB PAD: 'movs r0, #0xa0; mov r1, r5; bl Pad_PlayCurrent' -> 'ldr.w pc, [pc]' + "
          "address of hook_sub_pad (a rest in ONCE + RESTS, without the sound)"),
+        (0x80050CBC, bytes.fromhex("20462946f6f746fa"),
+         bytes.fromhex("dff800f0") + word(sym["hook_sub_pad4"] | 1),
+         "PadEvent_Handle, event type 4 (SUB PAD in normal play is pad 0xA0): 'mov r0, r4; mov r1, r5; "
+         "bl Pad_PlayCurrent' -> 'ldr.w pc, [pc]' + address of hook_sub_pad4 (the same rest)"),
         (0x8022D264, word(0x80194739), word(sym["hook_smpl_event"] | 1),
          "SMPL_TASK vtable slot 0x20 (event handler) -> hook_smpl_event (the looper runs after it)"),
     ] + panel_hook(sym)

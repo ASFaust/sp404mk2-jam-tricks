@@ -43,7 +43,7 @@ const volatile uint8_t chrom_voices = 0;        /* chrom-voices: REMAIN + wheel,
 #define ChromPage_OnPadDown ((void (*)(void *, int, int))IMP(ChromPage_OnPadDown))
 #define ChromPage_Draw ((void (*)(void *))IMP(ChromPage_Draw))
 #define ChromPage_Update ((void (*)(void *))IMP(ChromPage_Update))
-#define ChromPage_Tick ((void (*)(void *, int))IMP(ChromPage_Tick))
+#define XPage_Tick ((void (*)(void *))IMP(XPage_Tick))
 #define REDRAW_FLAGS (*(volatile uint16_t *)IMP(g_redraw_flags))
 #define CHROM_OFFSET (*(volatile int32_t *)IMP(g_param_store_chrom_offset))
 #define SEMIS_TRIGGER ((volatile int32_t *)IMP(g_chrom_semis_trigger))
@@ -282,7 +282,7 @@ int hook_chrom_on_key(void *page, int key)
     return r;
 }
 
-/* Chromatic page vtable slots 0xC8 draw, 0xCC update, 0xD0 tick (words 0x802214BC..C4), patch vamp:
+/* Chromatic page vtable slots 0xC8 draw, 0xCC update and 0x5C (XPage's tick), patch vamp:
    Vamp's bar counter replaces the page's title while it runs (vamp.c vamp_chrom_title). */
 void hook_chrom_draw(void *page)
 {
@@ -296,9 +296,11 @@ void hook_chrom_update(void *page)
     vamp_chrom_title(page, 0);
 }
 
-void hook_chrom_tick(void *page, int ms)
+/* Slot 0x5C (word 0x80221450), the whole tick: the page's own, then its items, which repaint every
+   100 ms over the full screen's rect. The counter goes on top of them, every tick. */
+void hook_chrom_tick(void *page)
 {
-    ChromPage_Tick(page, ms);
+    XPage_Tick(page);
     vamp_chrom_title(page, 1);
 }
 

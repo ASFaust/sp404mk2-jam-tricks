@@ -62,10 +62,11 @@ the last column.
 | SHIFT + PATTERN SELECT | Undo (printed on the device); built, see "Undo" | yes | none |
 | REC SETTING | SINGLE / CHORD | yes | `c` |
 | CTRL 1 | Empty track: hint AUTO, 4/4, 3/4. With notes: SWING of the selected track (built, see "Swing") | yes | `m` |
-| CTRL 2 | GRID of the selected track: AUTO, 4, 4.3, 8, 8.3, 16, 16.3, 32 (built, see "Swing") | yes | |
+| CTRL 2 | REC: SINGLE / CHORD, as REC SETTING (since 2026-12-18 round 4, the user's wish) | yes | |
+| SHIFT + CTRL 1 | GRID of the selected track: AUTO, 4, 4.3, 8, 8.3, 16, 16.3, 32 (the second knob page, shown while SHIFT is held) | yes | |
 | CTRL 3 | QUANT (strength) of the selected track | yes | `--quantize` |
-| VALUE wheel on an empty track | Record mode: TWICE, ONCE, ONCE + RESTS (built, see item 5 of "Next, round 2") | yes | `o` |
-| SUB PAD | In ONCE + RESTS while listening: a rest (heard for the timing, never played) | yes | |
+| VALUE wheel on an empty track | Record mode, in this order: ONCE, TWICE, ONCE + RESTS; small arrows at the edges show where it can go | yes | `o` |
+| SUB PAD | In ONCE + RESTS while listening: a rest (heard for the timing, never played). Round 4 fix: in normal play SUB PAD comes as event type 4, pad 0xA0, through a second `Pad_PlayCurrent` call (`0x80050CBC`), now hooked too | yes | |
 | Effect buttons | Effect off: turns it on and opens its page. On: opens its page. On its page: turns it off | yes | |
 | SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
 | SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); on the selected one: mute. Built, see "Tracks" | yes | |
@@ -198,6 +199,11 @@ Gaps, with proposals:
   wheel stay Roland's (fine scroll, root, voice mode). **CTRL 1 scrolls the keys**, absolute over
   `Param_GetRange(0xC0)` (the offset's range: semitones, or scale steps with scale-pads), with a 2-step
   jitter guard; CTRL 2 and 3 do nothing. The effects keep the knobs while an effect display is open.
+- **Counter flicker (round 4):** XPage's tick (slot `0x5C`, `XPage_Tick` `0x800735B0`) runs the page's
+  tick (`0xD0`), then its items (`0x80195760`: every 100 ms each item's `0x80` and tick); the chromatic
+  page's three items have the full screen's rect and repainted over the counter, which was drawn in
+  `0xD0` and only when it changed. Now slot `0x5C` is hooked and the counter is drawn after the items on
+  every tick. Device: that it stays and doesn't flicker.
 - **SHIFT + BANK on the chromatic page** selects and mutes tracks as on Vamp's page (`vamp_chrom_key`).
 
 ### Track B over a running beat: why a 3-beat arp over 4/4 rarely loops (2026-12-18, PC)
@@ -438,7 +444,8 @@ through `Note_Play` like a pattern, so their GATE, LOOP and REVERSE settings app
 
 Knobs since 2026-12-18 (round 2, the user's layout): on an empty track CTRL 1 is the hint (METER) and the VALUE
 wheel the record mode; on a track with notes CTRL 1 is SWING and the wheel selects a part. CTRL 2 is GRID and
-CTRL 3 QUANT on both. No SHIFT page any more. SWING, GRID and QUANT belong to the selected track: selecting
+CTRL 3 QUANT on both. Changed again in round 4 (2026-12-18, the user): CTRL 2 is REC (SINGLE / CHORD,
+otherwise forgotten), and GRID moved to CTRL 1 of a second page, shown while SHIFT is held. SWING, GRID and QUANT belong to the selected track: selecting
 another track loads its values onto the screen (knobs are pots, so a knob takes over again when moved).
 
 - **GRID**, where QUANT pulls the notes: AUTO is the riff's own grid (what the recognizer found, finer per

@@ -88,6 +88,14 @@ Where it stands (2026-12-18):
 - Open: the voice object offsets used for the key are from sample-loop.md and not checked in this
   release's code yet.
 
+## Now: Vamp, round 4 (2026-12-18, the user)
+
+1. ~~SHIFT knob page~~ Built (preview): CTRL 2 is REC (SINGLE / CHORD); with SHIFT held, CTRL 1 is GRID.
+2. ~~Chromatic counter flickers / missing~~ Built (build only): drawn after the page's items, every tick.
+3. ~~Record mode order ONCE, TWICE, ONCE + RESTS with small arrows~~ Built (preview).
+4. ~~SUB PAD still plays the pad in ONCE + RESTS~~ Built (build only): the type-4 call is hooked too.
+5. ~~Penta scroll down to -24~~ Built (layout test).
+
 ## Later
 
 - ~~Tracks on the chromatic page~~ Built 2026-12-18 (build only): SHIFT + BANK selects / mutes there too,

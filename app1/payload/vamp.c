@@ -1,8 +1,8 @@
 /* Vamp, the note looper (docs/app1/topics/vamp.md): how it is tied into the firmware, its page and
  * its keys. Patch "vamp"; BANK B + BANK C opens it (combo.c). The loop itself is vamp_engine.c,
  * finding it vamp_find.c; vamp_state.h says which task runs what.
- * CTRL 1-3 are RIFF (ONCE, TWICE) and METER (the hint for ONCE), both only until there is a loop, and
- * QUANT. The effect buttons put Roland's effect display on the page; until EXIT the knobs are its own.
+ * CTRL 1-3: METER (an empty track) or SWING, REC (SINGLE / CHORD) and QUANT; with SHIFT held, GRID
+ * on CTRL 1. The effect buttons put Roland's effect display on the page; until EXIT the knobs are its own.
  * On the page the pads and the bank buttons work as on the top screen. SHIFT + pad 4 opens Roland's
  * chromatic page, where the loop goes on and DEL, COPY and REC work too; its EXIT comes back here.
  */
@@ -488,6 +488,7 @@ static void vamp_tick(int ms)
     int32_t now = V->clock;
     uint32_t sum = 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
     sum = sum * 31 + V->want_swing * 2u + V->want_grid * 256u + (V->looping && T->n == 0);
+    sum = sum * 31 + V->chords * 2u + (Key_IsHeld(KEY_SHIFT) != 0);     /* SHIFT: the second knob page */
     sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
     sum = sum * 31 + V->track * 64u + V->muted;
     for (int k = 0; k < TRACKS; k++)
@@ -532,7 +533,8 @@ static char *put_int(char *p, uint32_t v)
 /* What CTRL 1..3 can set now. RIFF and METER only matter until there is a loop; METER a little
    longer after ONCE, where it can still correct the guess. */
 /* An empty track (or no loop yet): CTRL 1 is the hint and the wheel the record mode. With notes:
-   CTRL 1 is its swing and the wheel selects a part. CTRL 2 grid and CTRL 3 strength always. */
+   CTRL 1 is its swing and the wheel selects a part. CTRL 2 REC (SINGLE / CHORD) and CTRL 3 strength
+   always. With SHIFT held, the second page: CTRL 1 the grid. */
 static int track_empty(void)
 {
     return !V->looping || T->n == 0;
@@ -551,11 +553,17 @@ static void draw_settings(cpage_ctx *ctx)
     p = put_int(swing, V->want_swing);
     p = put(p, "%");
     *p = 0;
-    const char *names[3] = {empty ? "METER" : "SWING", "GRID", "QUANT"};
+    const char *names[3] = {empty ? "METER" : "SWING", "REC", "QUANT"};
     const char *values[3] = {empty ? (V->want_meter == 4 ? "4/4" : V->want_meter == 3 ? "3/4" : "AUTO")
                                    : V->want_swing > 50 ? swing : "OFF",
-                             grid_names[V->want_grid < GRIDS ? V->want_grid : 0], quant};
-    for (int i = 0; i < 3; i++) {
+                             V->chords ? "CHORD" : "SINGLE", quant};
+    int n = 3;
+    if (Key_IsHeld(KEY_SHIFT)) {        /* the second page */
+        names[0] = "GRID";
+        values[0] = grid_names[V->want_grid < GRIDS ? V->want_grid : 0];
+        n = 1;
+    }
+    for (int i = 0; i < n; i++) {
         int cx = GFX_W * (2 * i + 1) / 6;
         gfx_font(ctx, FONT_3X5);
         gfx_text_centred(ctx, cx, 0, names[i]);
@@ -596,6 +604,24 @@ static void draw_loop(cpage_ctx *ctx, int cells)
         gfx_fill(ctx, 0, 54, x < GFX_W ? x - 1 : GFX_W - 1, 55);
 }
 
+/* The record modes in the wheel's order, the user's wish: ONCE, TWICE, ONCE + RESTS */
+static const uint8_t mode_order[MODES] = {MODE_ONCE, MODE_TWICE, MODE_RESTS};
+
+static int mode_pos(int mode)
+{
+    for (int i = 0; i < MODES; i++)
+        if (mode_order[i] == mode)
+            return i;
+    return 0;
+}
+
+/* A small arrow, 3 wide and 5 high, its tip at x: dir -1 points left, 1 right */
+static void arrow(cpage_ctx *ctx, int x, int cy, int dir)
+{
+    for (int i = 0; i < 3; i++)
+        gfx_fill(ctx, x - dir * i, cy - i, x - dir * i, cy + i);
+}
+
 /* Before there is a loop: what to do, and a tick for every hit that was heard */
 static void draw_listening(cpage_ctx *ctx)
 {
@@ -615,6 +641,13 @@ static void draw_listening(cpage_ctx *ctx)
     }
     gfx_font(ctx, FONT_BB1);
     gfx_text_centred(ctx, GFX_W / 2, 25, buf);
+    if (V->recording && buf[0] != 'I') {        /* the record mode: where the wheel can go */
+        int pos = mode_pos(V->want_once);
+        if (pos > 0)
+            arrow(ctx, 1, 30, -1);
+        if (pos < MODES - 1)
+            arrow(ctx, GFX_W - 2, 30, 1);
+    }
     for (int i = 0; i < n && i < MAX_HIST; i++) {
         int32_t ago = (now - V->heard[i].t) / HIT_STEP;
         if (ago >= 0 && ago < GFX_W)
@@ -842,9 +875,7 @@ void vamp_chrom_title(void *page, int from_tick)
     cpage_ctx *ctx = PAGE_CTX_OF(page);
     if (!ctx || Page_HasEfxEdit(page))  /* the effect display has the screen */
         return;
-    uint32_t title = chrom_title();
-    if (from_tick && title == CHROM_TITLE)
-        return;
+    uint32_t title = chrom_title();     /* every tick: the page's items may have painted over it */
     CHROM_TITLE = title;
     char buf[24];
     vamp_chrom_title_text(title, buf);
@@ -973,12 +1004,16 @@ static void vamp_knob(int knob, int v)
         return;
     KNOB_POS[k] = (uint8_t)v;
     KNOB_MS[k] = now;
-    if (knob == 1 && track_empty())
+    if (Key_IsHeld(KEY_SHIFT)) {        /* the second page: GRID only */
+        if (knob != 1)
+            return;
+        V->want_grid = (uint8_t)(v * GRIDS >> 7);
+    } else if (knob == 1 && track_empty())
         V->want_meter = v < 43 ? 0 : v < 86 ? 4 : 3;
     else if (knob == 1)
         V->want_swing = (uint8_t)(50 + (v * 26 >> 7));         /* 50 (off) .. 75 % */
     else if (knob == 2)
-        V->want_grid = (uint8_t)(v * GRIDS >> 7);
+        V->chords = v >= 64;            /* REC: SINGLE / CHORD, as REC SETTING toggles it */
     else
         V->want_quant = (uint8_t)((v * 21 >> 7) * 5);   /* 0..100 % in steps of 5 */
     if (SPLASH)
@@ -1057,8 +1092,8 @@ static void wheel(int dir)
         edit_wheel(dir);
         return;
     }
-    int m = V->want_once + (dir > 0 ? 1 : dir < 0 ? -1 : 0);   /* TWICE, ONCE, RESTS */
-    V->want_once = (uint8_t)(m < 0 ? 0 : m >= MODES ? MODES - 1 : m);
+    int m = mode_pos(V->want_once) + (dir > 0 ? 1 : dir < 0 ? -1 : 0);   /* ONCE, TWICE, RESTS */
+    V->want_once = mode_order[m < 0 ? 0 : m >= MODES ? MODES - 1 : m];
     cpage_redraw();
 }
 
