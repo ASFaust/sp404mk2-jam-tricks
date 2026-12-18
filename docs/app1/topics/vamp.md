@@ -216,7 +216,8 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    effect is being edited on the page (`Page_HasEfxEdit`). Device: that the tick runs on this page
    (else the count moves only when Roland redraws), and that nothing else of his is under the title.
 4. **CHANGE LENGTH, a fifth item in the sequence edit menu** (next to MOVE, DELETE, DUPLICATE, REVERSE):
-   choose a number of bars with the wheel.
+   choose a number of bars with the wheel. **Built** (PC tests in `test_edit.py`): LENGTH, see "Sequence
+   edit" below.
 5. **A third record mode, RESTS:** besides TWICE and ONCE, SUB PAD plays an empty note, a beat that
    lengthens the line with nothing playing. It may make ONCE's silent bar unnecessary; kept as a
    separate mode so the two can be compared.
@@ -285,12 +286,17 @@ On Vamp's page, with a loop. Pictures of these screens: `app1/proto/vamp/preview
 - **VALUE wheel** (keys `0x3F`/`0x40`): the first turn, or a press, selects the part that plays (inverted box). Further
   turns select another one. While a part is selected, the one that plays has a dot above its letter instead of the
   underline.
-- **VALUE press**: the menu MOVE, DELETE, DUPLICATE, REVERSE; the wheel picks, a press does it.
+- **VALUE press**: the menu MOVE, DELETE, DUPLICATE, REVERSE, LENGTH; the wheel picks, a press does it.
   - MOVE: then each turn moves the part one place (`< MOVE >` at the bottom right); a press or EXIT ends it.
   - DELETE: the part goes. The only part can't (pop-up THE ONLY PART: DEL).
   - DUPLICATE: a copy right after it, which is then selected. Pop-up LOOP IS FULL at 16 parts or 448 notes.
   - REVERSE: its notes mirrored on the grid: the last step becomes the first; the player's timing around each step
     and notes between steps stay as they were. It gets a new letter unless it now equals another part.
+  - LENGTH (2026-12-18): the number of parts of the whole track. The wheel sets it (`< 3 BARS >` at the bottom
+    right, 1–16), a press does it, EXIT leaves it as it was. Shorter drops the parts at the end; longer repeats
+    the chain from its start (part 0, 1, ... again), as COPY does, so it sounds the same until something is
+    played into the new parts (my choice; empty new parts would be the other way). A part that plays past the
+    new end goes on as the part it would be in the shorter chain. LOOP IS FULL above 448 notes.
 - **EXIT** steps back: the menu, moving, the selection, and only then out of Vamp.
 - The part that plays when an edit comes goes on playing, wherever it moved; if it was deleted, the next one
   goes on from there. Every edit is one step of undo.

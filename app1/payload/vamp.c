@@ -476,22 +476,23 @@ static void draw_listening(cpage_ctx *ctx)
 
 /* ---- sequence edit: the VALUE wheel selects a part, a press opens its menu ---- */
 
-enum { MENU_NONE, MENU_OPEN, MENU_MOVING };
-static const char *const menu_items[4] = {"MOVE", "DELETE", "DUPLICATE", "REVERSE"};
-#define MENU_N 4
+enum { MENU_NONE, MENU_OPEN, MENU_MOVING, MENU_LENGTH };
+enum { ITEM_MOVE, ITEM_DELETE, ITEM_DUPLICATE, ITEM_REVERSE, ITEM_LENGTH, MENU_N };
+static const char *const menu_items[MENU_N] = {"MOVE", "DELETE", "DUPLICATE", "REVERSE", "LENGTH"};
+#define MENU_ROW 9
 
 static void draw_menu(cpage_ctx *ctx)
 {
-    int x0 = 30, x1 = GFX_W - 31, y0 = 16;
+    int x0 = 30, x1 = GFX_W - 31, y0 = 8;     /* covers the knob row while it is open */
     gfx_color(ctx, GFX_OFF);
-    gfx_fill(ctx, x0, y0, x1, y0 + 4 + 9 * MENU_N);
+    gfx_fill(ctx, x0, y0, x1, y0 + 4 + MENU_ROW * MENU_N);
     gfx_color(ctx, GFX_ON);
-    gfx_frame(ctx, x0, y0, x1, y0 + 4 + 9 * MENU_N);
+    gfx_frame(ctx, x0, y0, x1, y0 + 4 + MENU_ROW * MENU_N);
     gfx_font(ctx, FONT_P);
     for (int i = 0; i < MENU_N; i++) {
-        int y = y0 + 3 + 9 * i;
+        int y = y0 + 3 + MENU_ROW * i;
         if (i == V->item) {
-            gfx_fill(ctx, x0 + 2, y - 1, x1 - 2, y + 7);
+            gfx_fill(ctx, x0 + 2, y - 1, x1 - 2, y + MENU_ROW - 2);
             gfx_color(ctx, GFX_OFF);
         }
         gfx_text_centred(ctx, GFX_W / 2, y, menu_items[i]);
@@ -536,6 +537,9 @@ static void edit_wheel(int dir)
     } else if (V->menu == MENU_OPEN) {
         int i = V->item + dir;
         V->item = (uint8_t)(i < 0 ? 0 : i >= MENU_N ? MENU_N - 1 : i);
+    } else if (V->menu == MENU_LENGTH) {
+        int n = V->want_cells + dir;
+        V->want_cells = (uint8_t)(n < 1 ? 1 : n > MAX_CELLS ? MAX_CELLS : n);
     } else if (V->menu == MENU_MOVING) {
         int to = V->sel + dir;
         if (to >= 0 && to < cells && post_edit(EDIT_MOVE, dir))
@@ -559,18 +563,31 @@ static void edit_press(void)
         V->item = 0;
     } else if (V->menu == MENU_MOVING) {
         V->menu = MENU_NONE;
-    } else if (V->item == 0) {
+    } else if (V->menu == MENU_LENGTH) {        /* the number chosen */
+        int n = V->want_cells;
+        V->menu = MENU_NONE;
+        if (n == cells)
+            ;
+        else if (vamp_length_notes(n) > MAX_NOTES)
+            Popup_Show("LOOP IS FULL", POPUP_MS);
+        else if (post_edit(EDIT_LENGTH, n) && V->sel >= n)
+            V->sel = (uint8_t)(n - 1);
+    } else if (V->item == ITEM_MOVE) {
         V->menu = MENU_MOVING;
+    } else if (V->item == ITEM_LENGTH) {
+        V->menu = MENU_LENGTH;
+        V->want_cells = (uint8_t)cells;
     } else {
         V->menu = MENU_NONE;
-        if (V->item == 1 && cells == 1)
+        if (V->item == ITEM_DELETE && cells == 1)
             Popup_Show("THE ONLY PART: DEL", POPUP_MS);
-        else if (V->item == 2 && (cells >= MAX_CELLS || T->n + notes_in(V->sel) > MAX_NOTES))
+        else if (V->item == ITEM_DUPLICATE && (cells >= MAX_CELLS || T->n + notes_in(V->sel) > MAX_NOTES))
             Popup_Show("LOOP IS FULL", POPUP_MS);
-        else if (post_edit(V->item == 1 ? EDIT_DELETE : V->item == 2 ? EDIT_DUPLICATE : EDIT_REVERSE, 0)) {
-            if (V->item == 1 && V->sel == cells - 1)
+        else if (post_edit(V->item == ITEM_DELETE ? EDIT_DELETE : V->item == ITEM_DUPLICATE ? EDIT_DUPLICATE
+                           : EDIT_REVERSE, 0)) {
+            if (V->item == ITEM_DELETE && V->sel == cells - 1)
                 V->sel = (uint8_t)(cells - 2);
-            else if (V->item == 2)
+            else if (V->item == ITEM_DUPLICATE)
                 V->sel = (uint8_t)(V->sel + 1);     /* on the copy */
         }
     }
@@ -712,6 +729,13 @@ static void vamp_draw(cpage_ctx *ctx)
             gfx_text(ctx, 0, 58, buf);
             if (V->sel_on && V->menu == MENU_MOVING)
                 gfx_text_right(ctx, GFX_W - 1, 58, "< MOVE >");
+            else if (V->sel_on && V->menu == MENU_LENGTH) {
+                char len[16], *q = put(len, "< ");
+                q = put_int(q, V->want_cells);
+                q = put(q, V->want_cells == 1 ? " BAR >" : " BARS >");
+                *q = 0;
+                gfx_text_right(ctx, GFX_W - 1, 58, len);
+            }
             else if (!V->recording)
                 gfx_text_right(ctx, GFX_W - 1, 58, "REC OFF");
             draw_tracks(ctx);

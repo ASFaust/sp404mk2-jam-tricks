@@ -558,6 +558,49 @@ static int count_cell(int cell)
     return k;
 }
 
+/* LENGTH: shorter drops the parts at the end; longer repeats the chain from its start (the parts
+   after the last are copies of part 0, 1, ...), as COPY does, so the loop sounds the same until
+   something is played into it. Read by the panel task too, for its "LOOP IS FULL". */
+int vamp_length_notes(int cells)
+{
+    int had = T->cells, n = 0;
+    if (had < 1)
+        return 0;
+    for (int i = 0; i < T->n; i++) {
+        int c = T->notes[i].cell;
+        if (c < cells)                  /* itself, and its copies at c + had, c + 2 had ... */
+            n += (cells - 1 - c) / had + 1;
+    }
+    return n;
+}
+
+static int change_length(int cells, int playing)
+{
+    int had = T->cells;
+    if (cells < 1 || cells > MAX_CELLS || cells == had || vamp_length_notes(cells) > MAX_NOTES)
+        return -1;
+    vamp_undo_save();
+    if (cells < had) {
+        for (int i = T->n - 1; i >= 0; i--)
+            if (T->notes[i].cell >= cells)
+                note_remove(i);
+    } else {
+        int n = T->n;
+        for (int to = had; to < cells; to++) {
+            int from = to % had;
+            for (int i = 0; i < n; i++)
+                if (T->notes[i].cell == from) {
+                    T->notes[T->n] = T->notes[i];
+                    T->notes[T->n].cell = (uint8_t)to;
+                    T->n++;
+                }
+            T->letters[to] = T->letters[from];
+        }
+    }
+    T->cells = cells;
+    return playing % cells;             /* past the new end: where it would be in the shorter chain */
+}
+
 int vamp_edit(int op, int cell, int dir, int32_t now)
 {
     int cells = T->cells;
@@ -602,6 +645,10 @@ int vamp_edit(int op, int cell, int dir, int32_t now)
         renumber(cells - 1, cell + 1);
         if (playing > cell)
             playing++;
+    } else if (op == EDIT_LENGTH) {
+        playing = change_length(dir, playing);
+        if (playing < 0)
+            return 0;
     } else if (op == EDIT_REVERSE) {
         vamp_undo_save();
         for (int i = 0; i < T->n; i++) {  /* mirrored on the grid: the last step becomes the first */

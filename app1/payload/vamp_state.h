@@ -26,7 +26,8 @@
 #define PLAIN 0xFF                      /* `note` of an ordinary pad; else chromatic note byte, 7 bits */
 #define UNDO_BYTES (48 * 1024)          /* vamp_undo.c's journal */
 #define TAKE_ANY 0x7FFFFFFF             /* take_cycle: the open take takes every note */
-enum { EDIT_MOVE = 1, EDIT_DELETE, EDIT_DUPLICATE, EDIT_REVERSE };     /* sequence edit, on a part */
+enum { EDIT_MOVE = 1, EDIT_DELETE, EDIT_DUPLICATE, EDIT_REVERSE, EDIT_LENGTH };  /* sequence edit, on a part;
+                                           LENGTH: of the whole track, dir = the new number of parts */
 
 struct vnote {                          /* a note of the loop */
     int32_t pos, dur;                   /* pos: raw, pulled to the grid by the quantize strength */
@@ -119,9 +120,10 @@ struct vamp {
 
     /* sequence edit: the panel task asks (one at a time), SMPL_TASK does it (vamp_edit) */
     volatile uint8_t edit_asked, edit_op, edit_cell;
-    volatile int8_t edit_dir;           /* MOVE: -1 left, 1 right */
+    volatile int8_t edit_dir;           /* MOVE: -1 left, 1 right; LENGTH: the new number of parts */
     uint8_t edit_done;
-    uint8_t sel_on, sel, menu, item;    /* the panel task's: a part selected; 1 its menu, 2 moving it */
+    uint8_t sel_on, sel, menu, item;    /* the panel task's: a part selected; its menu, moving it, LENGTH */
+    uint8_t want_cells;                 /* the panel task's: LENGTH being chosen */
     uint8_t wheel_keys;                 /* the wheel came as keys 0x3F/0x40: ignore it as an encoder */
 
     /* undo (vamp_undo.c): a ring of snapshots of the loop */
@@ -159,6 +161,7 @@ int vamp_pass(int32_t now);             /* pass number, also for the display */
 int32_t vamp_snap(int32_t raw, int finer);      /* where a note plays: QUANT and SWING */
 void vamp_resync(int32_t now);          /* after the notes changed: what is due now counts as played */
 int vamp_edit(int op, int cell, int dir, int32_t now);  /* sequence edit; 0: not possible */
+int vamp_length_notes(int cells);       /* notes the selected track would have with that many parts */
 void vamp_track_empty(int k);           /* track k: one part, no notes */
 /* vamp_undo.c; SMPL_TASK */
 void vamp_undo_clear(void);

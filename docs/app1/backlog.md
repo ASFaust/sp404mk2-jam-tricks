@@ -24,7 +24,9 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
 3. ~~**Bar counter on the chromatic page**~~ Built 2026-12-18, PC preview: the page's title becomes
    `VAMP A  2/4` (track, part playing / parts). Device: the counter moves with the loop (the page's
    tick), nothing of Roland's sits under the title, the effect display still covers it.
-4. **CHANGE LENGTH** in the sequence edit menu: a number of bars, chosen with the wheel.
+4. ~~**CHANGE LENGTH**~~ Built 2026-12-18, PC tests (`test_edit.py`, 6 cases) and preview: menu item
+   LENGTH, the wheel sets 1–16 parts. Longer repeats the chain from its start (my choice; empty new
+   parts would be the alternative). Device: the menu with five rows over the knob row.
 5. **Third record mode: SUB PAD rests** (working name), besides TWICE and ONCE.
 6. **Recording over a running beat**: free of its meter, only aligned; a new track uses the same
    three record modes. Replaces "PLAY INTO IT".
