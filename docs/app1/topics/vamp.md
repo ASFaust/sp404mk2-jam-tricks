@@ -171,6 +171,40 @@ Gaps, with proposals:
 - **Saving:** the prompt waits for a slot (pad), the loop plays on.
 - **Letters:** tracks and parts of the chain would both be A, B, C. Parts could be lower case.
 
+## Next, round 2 (from the user, 2026-12-18): in this order
+
+Nothing below is built yet. Each step is tested on the PC, committed, and then the next one starts.
+
+1. **DEL becomes a held modifier; START/END resets the listener.** Hold DEL and press a button:
+   - DEL + BANK A–E: clear that track (today DEL alone clears the selected track).
+   - DEL + SHIFT: clear everything, as SHIFT + DEL does today.
+   - DEL + pad: delete every note of that pad from the active track's bars. On the chromatic
+     page a pad is a note, so it deletes that note (proposal). Roland's DEL + pad deletes the sample on the top screen:
+     on Vamp's page and while Vamp runs on the chromatic page (`hook_chrom_on_key`) we take the pad first.
+   - DEL alone does nothing (no accidental clears).
+   - START/END: reset the listener (forget what the recognizer heard, keep the loop). Its key code and
+     SUB PAD's are not known yet (gaps in page.h: 0x17, 0x19, 0x1C); read them in `TopScreen_HandleKey`.
+2. **Knobs: swing per track, CTRL 3 the quantize grid.** No more SHIFT for swing. The grid offers what
+   Roland offers where it quantizes (REC SETTING's quantize list, to be read in the firmware): 8ths,
+   16ths, 8th triplets, 16th triplets, ... Swing and grid are stored per track.
+   **To decide:** the three knobs are in use today (CTRL 1 ONCE/TWICE, CTRL 2 hint AUTO/4/4/3/4,
+   CTRL 3 quantize strength), so two have to move, e.g. CTRL 1 record mode, CTRL 2 swing, CTRL 3 grid,
+   and hint and strength on the SHIFT page.
+3. **A bar counter in chromatic mode:** current bar / total bars (1/4, 2/4, 3/4, 4/4), to see whether
+   what you want to play fits or needs COPY first.
+4. **CHANGE LENGTH, a fifth item in the sequence edit menu** (next to MOVE, DELETE, DUPLICATE, REVERSE):
+   choose a number of bars with the wheel.
+5. **A third record mode, RESTS:** besides TWICE and ONCE, SUB PAD plays an empty note, a beat that
+   lengthens the line with nothing playing. It may make ONCE's silent bar unnecessary; kept as a
+   separate mode so the two can be compared.
+6. **Recording over a running beat is free of its meter, only aligned.** The point of tracks is one
+   track in 4/4 and one in 3/4. A new track is recognized with the same three record modes as the
+   first loop (TWICE, ONCE, RESTS), with its own length and meter, and starts aligned to the running beat.
+   This replaces the "PLAY INTO IT" proposal below.
+
+After that, outside Vamp's controls: the Plus note cache ([time-stretch.md](time-stretch.md), "Note cache and
+Plus light"), using the 3 MB of audio RAM; later all 7.25 MB inside Vamp.
+
 ## Next (from the user, after the first evening of jamming, 2026-12-17)
 
 "Already jamming with it, tons of fun and so easy to get a beat started: just mash a few percussion sounds, x2 it to
