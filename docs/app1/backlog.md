@@ -77,9 +77,8 @@ Where it stands (2026-12-18):
   `vari4-stretch`: v5.52 build, 143 web combinations, resolver equals listed on v5.52, v4.07 and
   v5.00 resolve. **No patch sets the flag yet.** The splice lists need far less than 3 MB, so
   whether to take the RAM at all is open (it would still serve an audio layer for hot notes).
-- **Not started: the cache code.** Steps, in order:
-  1. Host harness (`app1/proto/stretch/tsx_c.py` builds tsx for the host): record a live run's
-     splice list; replay with it equals live bit for bit; half list + live planning equals all live.
+- **The cache code.** Steps, in order:
+  1. ~~Host harness~~ Done 2026-12-18 (`test_tcache.py`, all bit-exact incl. cut lists; time-stretch.md).
   2. `tcache.c`: lists, LRU, key = pad, sample record (START, end, LOOP), play mode, loop,
      `rate_q14`, ratio, channels.
   3. Hook into `tsx_run`'s planning branch (replay the fade at a cached index, plan live past the end).

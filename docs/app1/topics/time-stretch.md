@@ -526,8 +526,20 @@ the live output bit for bit, and a half list + live planning must equal all live
 lists in AUDIO_RAM, LRU, the key above. (3) hook into `tsx_run`'s planning branch. (4) set
 `audio_ram` on `vari4-stretch`, docs, web rebuild; device: CPU meter with 8+ chromatic Plus notes.
 
-Open: whether bit-exact replay needs the planning bookkeeping (`holdoff`, the RETRY marker)
-replayed too, or only the fades; the PC test will show it.
+**Step 1 done (2026-12-18, PC):** `tsx.c` records and replays. `TsxState` got `out_n` (output samples
+since the voice started, `+0x15C`), `li` (next record, `+0x160`) and `list` (`+0x168`, set by `init` from
+`list_for()`: on the PC the harness's `tsx_host_list`, on the device still NULL until `tcache.c`). A list
+(`TsxList` in `tsx.h`) holds records `{at, jump, dt, corr}` (16 bytes) and, as of its `end_at`, the
+planner's bookkeeping: `holdoff`, `pre_skip`, `oi`, `rej_drift`. That answers the open question: the
+fades alone replay bit for bit, and the bookkeeping is needed only where the list ends and planning goes on
+live. Recording saves it at the end of every `tsx_run` call; a list that runs out of room keeps its last
+`end_at` and stops growing.
+- `app1/proto/stretch/test_tcache.py`: 5 synthetic signals (tone, chord, noise beat, gliding voice,
+  stereo) × 5 settings (+12, +7, −5, +3.5 at ratio 0.8, −12 at 1.25): recording doesn't change the output,
+  replay equals live bit for bit, and lists cut at 0, 1, n/3, n/2 and n−1 records replay their part and
+  continue live, bit for bit. Control: one jump changed by 7 samples changes the output.
+- Size: 35–242 splices for 4 s of note, so 0.5–4 KB per 4 s at 16 bytes a record.
+- Speed (the whole PC harness, 4 s of the gliding voice): +12 live 24.3 ms, replay 7.3 ms; +3.5 9.4 / 6.4 ms.
 
 ## Key functions
 

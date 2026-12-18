@@ -43,6 +43,24 @@ typedef struct {
    every voice start: our reset marker), +0x54 (period, written at start) and +0x2C8
    (modulation depth, written by Stretch_ClampRatio). */
 #define TSX_ONSETS 8
+
+/* The splice-decision cache (time-stretch.md, "Splice-decision cache"): a note's splices as Plus
+   decided them, replayed instead of planned. One record per fade the planner started. */
+typedef struct {
+    int32_t at;                         /* output sample count when it started */
+    int32_t jump;                       /* pos2 - pos */
+    float dt, corr;                     /* the fade's step and correlation */
+} TsxSplice;
+
+typedef struct {
+    int32_t n, cap;                     /* records held, room */
+    int32_t end_at;                     /* output count up to which the list is the whole truth */
+    int32_t holdoff, pre_skip, oi;      /* the planner's bookkeeping at end_at, to go on live */
+    float rej_drift;
+    int32_t full;                       /* ran out of room: the list stops at end_at */
+    TsxSplice s[];
+} TsxList;
+
 typedef struct {
     double pos;                         /* 0x000 main tap, absolute source position */
     double pos2;                        /* 0x008 second tap while fading */
@@ -69,7 +87,14 @@ typedef struct {
     int32_t on_j[TSX_ONSETS];           /* 0x118 zone search: last frame examined */
     float on_peak[TSX_ONSETS];          /* 0x138 zone search: peak smoothed energy (<0: unset) */
     int32_t oi;                         /* 0x158 serial of the first onset >= pos */
-    uint8_t _p15c[0x2C8 - 0x15C];
+    int32_t out_n;                      /* 0x15C output samples since the voice started */
+    int32_t li;                         /* 0x160 next record of `list` to replay */
+    int32_t _p164;
+    union {                             /* 0x168 the note's splice list, or NULL: plan live only */
+        TsxList *list;
+        uint64_t _list_room;
+    };
+    uint8_t _p170[0x2C8 - 0x170];
     float _mod_depth;                   /* 0x2C8 Roland's, unused */
     uint8_t _p2cc[0x328 - 0x2CC];
 } TsxState;

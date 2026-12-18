@@ -447,6 +447,15 @@ static int32_t best_jump(const TsxStretcher *s, const TsxState *st, int nch, int
 
 /* ---- the stretcher (tsplice._run) ---- */
 
+/* The splice list of the note this voice starts. The state's memory outlives voices, so a field
+   left from the last one must never be trusted. On the PC the harness hands one in. */
+#ifdef TSX_HOST
+TsxList *tsx_host_list;
+static TsxList *list_for(const TsxStretcher *s) { (void)s; return tsx_host_list; }
+#else
+static TsxList *list_for(const TsxStretcher *s) { (void)s; return 0; }     /* tcache.c: step 2 */
+#endif
+
 static void init(const TsxStretcher *s, TsxState *st)
 {
     st->pos = st->pos2 = st->ideal = 0.0;
@@ -463,6 +472,9 @@ static void init(const TsxStretcher *s, TsxState *st)
     st->splice = 0;
     st->on_count = 0;
     st->oi = 0;
+    st->out_n = 0;                      /* the list (if any) replays from its start */
+    st->li = 0;
+    st->list = list_for(s);
     for (int i = 0; i < 32; i++)
         st->ehist[i] = 0.0f;
     st->marker = TSX_MARKER;
@@ -532,12 +544,32 @@ int tsx_run(TsxStretcher *s, TsxState *st, int16_t *out_l, int16_t *out_r, int n
         PROF_END(2);
         st->pos += p;
         st->ideal += r;
+        st->out_n++;
         if (st->fading && st->t >= 1.0f) {
             st->fading = 0;
             st->pos = st->pos2;
         }
         if (st->holdoff > 0)
             st->holdoff--;
+        TsxList *list = st->list;
+        if (list && st->out_n <= list->end_at) {
+            /* ---- replay: the fades as decided before, no planning ---- */
+            if (st->li < list->n && list->s[st->li].at == st->out_n) {
+                const TsxSplice *sp = &list->s[st->li++];
+                st->fading = 1;
+                st->pos2 = st->pos + sp->jump;
+                st->t = 0.0f;
+                st->dt = sp->dt;
+                st->corr = sp->corr;
+            }
+            if (st->out_n == list->end_at) {    /* the list ends: plan live from here, as it did */
+                st->holdoff = list->holdoff;
+                st->pre_skip = list->pre_skip;
+                st->oi = list->oi;
+                st->rej_drift = list->rej_drift;
+            }
+            continue;
+        }
         if (st->fading || st->holdoff > 0)
             continue;
 #ifdef TSX_PROFILE
@@ -708,6 +740,27 @@ int tsx_run(TsxStretcher *s, TsxState *st, int16_t *out_l, int16_t *out_r, int n
             st->corr = cr > 1.0f ? 1.0f : (cr < 0.0f ? 0.0f : cr);
         }
         st->holdoff = 0;
+        if (list && !list->full) {              /* recording */
+            if (list->n < list->cap) {
+                TsxSplice *sp = &list->s[list->n++];
+                sp->at = st->out_n;
+                sp->jump = bj;
+                sp->dt = st->dt;
+                sp->corr = st->corr;
+            } else {
+                list->full = 1;                 /* the list stays true up to its end_at */
+            }
+        }
+    }
+
+    /* a list being recorded is the truth up to here: what the planner needs to go on from it */
+    TsxList *rec = st->list;
+    if (rec && !rec->full && st->out_n > rec->end_at) {
+        rec->end_at = st->out_n;
+        rec->holdoff = st->holdoff;
+        rec->pre_skip = st->pre_skip;
+        rec->oi = st->oi;
+        rec->rej_drift = st->rej_drift;
     }
 
     /* report the read position just behind our lowest tap: the writer then fills ahead of
@@ -781,6 +834,7 @@ _Static_assert(offsetof(TsxStretcher, mode) == 0x1C, "stretcher layout");
 _Static_assert(offsetof(TsxStretcher, ring_l) == 0x40, "stretcher layout");
 _Static_assert(offsetof(TsxStretcher, ring_r) == 0xA0A0, "stretcher layout");
 _Static_assert(offsetof(TsxStretcher, state) == 0x14100, "stretcher layout");
+_Static_assert(offsetof(TsxState, list) == 0x168, "state layout");
 _Static_assert(offsetof(TsxStretcher, ratio) == 0x14104, "stretcher layout");
 _Static_assert(offsetof(TsxState, splice) == 0x48, "state layout");
 _Static_assert(offsetof(TsxState, marker) == 0x4C, "state layout");
