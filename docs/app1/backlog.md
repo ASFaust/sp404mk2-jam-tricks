@@ -36,6 +36,25 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
    track has its own length, meter, grid and start; the tempo is shared and set by the first loop. A
    new track starts on a beat of the running loop. Device: a 3/4 track over a 4/4 one, by ear.
 
+## Now: Vamp, round 3 (the user, 2026-12-18, after trying d1070dd on the device)
+
+Device: round 2 and the fixes of `903b52b`/`d1070dd` work ("works beautifully"). In my order:
+
+1. **The chromatic page's VAMP x/y** covers Roland's scale text (PENTATONIC etc.): move it to the free
+   space at the bottom right of that page.
+2. **BUS FX** must work on Vamp's page (on the chromatic page it already does).
+3. **REMAIN + pad** must work on Vamp's page.
+4. **BANK lights** for the tracks.
+5. **Chromatic page in Vamp:** the VALUE wheel (an encoder) becomes pitch bend; scrolling the keys moves
+   to a CTRL knob (absolute is fine there); CTRL no longer opens the effects on that page.
+6. **Track B over a running beat** doesn't work well yet: a 3-beat arp over a 4/4 track A rarely
+   loops cleanly (it should shift against the 4/4). The user will give more input on how recording
+   over a beat should work; until then: find why it fails, write down the questions.
+7. Then the Plus cache (below).
+
+Not wanted now (the user): redo (niche); Vamp borrowing the whole 7.25 MB (the Plus cache may make it
+unnecessary). SINGLE with drums comes after track B recording works.
+
 ## Next: Plus splice-decision cache
 
 Design: [time-stretch.md](topics/time-stretch.md), "Splice-decision cache". The user's idea
@@ -62,9 +81,8 @@ Where it stands (2026-12-18):
 
 ## Later
 
-- Vamp borrows the whole 7.25 MB while it is open (needs Roland's skip-back writer paused and
-  reset on the way out; not researched).
-- BANK LEDs for tracks; redo; tracks on the chromatic page.
+- Tracks on the chromatic page. SINGLE with drums (after track B recording).
+- Not wanted now: redo; Vamp borrowing the whole 7.25 MB.
 - Review finding 6 from 2026-12-18: an edit and an undo in the same engine tick run in a fixed
   order (edit first).
 
