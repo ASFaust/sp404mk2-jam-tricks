@@ -50,6 +50,7 @@ void vamp_reset(int flush)
     }
     V->looping = 0;
     V->beat = 0;
+    V->muted = 0;                       /* was never set: garbage after power-on silenced tracks */
     V->track = V->want_track = 0;
     V->heard_n = 0;
     V->heard_count++;

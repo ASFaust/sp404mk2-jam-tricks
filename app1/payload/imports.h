@@ -31,6 +31,7 @@
     X(Ctx_Begin,                    0x800CE789) \
     X(Ctx_End,                      0x800CE759) \
     X(Ctx_SetInk,                   0x800CE781) \
+    X(Ctx_SetColors,                0x800D8019) /* (ctx, fg, bg): text uses these, not the ink */ \
     X(Ctx_SetFont,                  0x800D80D9) \
     X(Ctx_FillRect,                 0x800CE511) \
     X(Ctx_FrameRect,                0x800CE549) \
@@ -118,6 +119,8 @@
     X(Page_HandlePad,               0x800C7DB9) /* (page, down, pad, velocity): the pads of most pages */ \
     X(TopScreen_HandleKey,          0x800C9789) /* (page, down, key) */ \
     X(SeqClock_Tick_cont,           0x80004F79) /* after the 8 bytes vamp replaces */ \
+    X(Pad_PlayCurrent,              0x80047151) /* (0xA0, velocity): SUB PAD plays the current pad */ \
+    X(PadEvent_SubPad_cont,         0x80050EA5) /* PadEvent_Handle after SUB PAD's call of it */ \
     X(g_seq_state,                  0x80592244) \
     X(NoteCapture_cont,             0x800BD5A9) /* after the 8 bytes vamp replaces */ \
     X(SmplTask_OnEvent,             0x80194739) /* SMPL_TASK vtable slot 0x20: pads, pattern notes, ... */ \

@@ -454,6 +454,10 @@ def vamp(sym):
         (0x800BD5A0, bytes.fromhex("2de9f04182b04578"),
          bytes.fromhex("dff800f0") + word(sym["hook_note_capture"] | 1),
          "note capture: 'push.w; sub sp; ldrb r5' -> 'ldr.w pc, [pc]' + address of hook_note_capture"),
+        (0x80050E9C, bytes.fromhex("a0202946f6f756f9"),
+         bytes.fromhex("dff800f0") + word(sym["hook_sub_pad"] | 1),
+         "PadEvent_Handle, SUB PAD: 'movs r0, #0xa0; mov r1, r5; bl Pad_PlayCurrent' -> 'ldr.w pc, [pc]' + "
+         "address of hook_sub_pad (a rest in ONCE + RESTS, without the sound)"),
         (0x8022D264, word(0x80194739), word(sym["hook_smpl_event"] | 1),
          "SMPL_TASK vtable slot 0x20 (event handler) -> hook_smpl_event (the looper runs after it)"),
     ] + panel_hook(sym)

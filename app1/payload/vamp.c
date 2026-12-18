@@ -115,6 +115,21 @@ void vamp_capture(const uint8_t *e)
     vamp_note(V->clock, on, pad, note, on ? e[3] : 0);
 }
 
+/* hooks.S hook_sub_pad, SMPL_TASK: SUB PAD pressed (velocity) or released (0). In ONCE + RESTS while
+   listening it is a rest: heard for the timing, and the current pad doesn't sound. 1 = taken. */
+int vamp_sub_pad(int velocity)
+{
+    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
+        return 0;
+    if (!vamp_listening() || V->once != MODE_RESTS || !V->recording)
+        return 0;
+    if (velocity) {
+        vamp_note(V->clock, 1, PAD_REST, PLAIN, 1);
+        vamp_note(V->clock + TK(0.05f), 0, PAD_REST, PLAIN, 0);
+    }
+    return 1;
+}
+
 /* Vtable slot 0x20 of SMPL_TASK: Roland's handler (pads, pattern notes, ...), then the loop. */
 int hook_smpl_event(void *task, int event)
 {
@@ -122,8 +137,15 @@ int hook_smpl_event(void *task, int event)
     if (!vamp_on)
         return r;
     if (V->cmd_start) {
-        if (!vamp_ready)
+        if (!vamp_ready) {              /* the first start since power-on: the RAM holds garbage */
+            int32_t clock = V->clock;
+            volatile uint32_t *w = (volatile uint32_t *)V;
+            for (uint32_t i = 0; i < sizeof(struct vamp) / 4; i++)
+                w[i] = 0;
+            V->clock = clock;
+            V->cmd_start = 1;
             vamp_defaults();            /* the settings stay until power-off */
+        }
         vamp_reset(vamp_ready != 0);
         vamp_undo_clear();
         vamp_ready = 1;
@@ -230,13 +252,6 @@ static const char *command(int key, char *buf)
     }
     switch (key) {
     case KEY_DEL:
-        return "";
-    case KEY_SUB_PAD:                   /* RESTS, while listening: a beat with nothing on it */
-        if (V->looping || V->want_once != MODE_RESTS || !V->recording)
-            return 0;
-        V->rest_t = V->clock;
-        __asm__ volatile("" ::: "memory");
-        V->rest_asked++;
         return "";
     case KEY_START_END:
         V->forget_asked++;

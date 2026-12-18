@@ -180,6 +180,25 @@ hook_note_capture:
         ldr     r12, =imp_NoteCapture_cont
         ldr.w   pc, [r12]
 
+/* SUB PAD in PadEvent_Handle (event type 0x19, SMPL_TASK): Roland plays the current pad with
+   'movs r0, #0xa0; mov r1, r5; bl Pad_PlayCurrent' (0x80050E9C, r5 = velocity, 0 = release). The vamp
+   patch replaced those 8 bytes with a jump here. vamp_sub_pad (vamp.c) returns 1 when it took the
+   press as a rest (ONCE + RESTS while listening): then nothing sounds. On at 0x80050EA4 either way,
+   which only branches, and r0-r3 were the call's to clobber. */
+        .global hook_sub_pad
+        .thumb_func
+hook_sub_pad:
+        mov     r0, r5
+        bl      vamp_sub_pad
+        cbnz    r0, 1f
+        movs    r0, #0xa0
+        mov     r1, r5
+        ldr     r3, =imp_Pad_PlayCurrent
+        ldr     r3, [r3]
+        blx     r3
+1:      ldr     r12, =imp_PadEvent_SubPad_cont
+        ldr.w   pc, [r12]
+
         .ltorg
 
 /* Vamp's two words that must be 0 at power-on. ram.h's blocks keep garbage then; the payload is

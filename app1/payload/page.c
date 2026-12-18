@@ -33,6 +33,7 @@
 #define Ctx_Begin ((void (*)(cpage_ctx *))IMP(Ctx_Begin))      /* saves the surface state */
 #define Ctx_End ((void (*)(cpage_ctx *))IMP(Ctx_End))
 #define Ctx_SetInk ((void (*)(cpage_ctx *, uint32_t))IMP(Ctx_SetInk))         /* surface slot 0x0C */
+#define Ctx_SetColors ((void (*)(cpage_ctx *, uint32_t, uint32_t))IMP(Ctx_SetColors))  /* slot 0x20 */
 #define Ctx_SetFont ((void (*)(cpage_ctx *, int))IMP(Ctx_SetFont))            /* surface slot 0x58 */
 #define Ctx_FillRect ((void (*)(cpage_ctx *, int32_t *))IMP(Ctx_FillRect))    /* slot 0xC0 */
 #define Ctx_FrameRect ((void (*)(cpage_ctx *, int32_t *))IMP(Ctx_FrameRect))  /* slot 0xBC */
@@ -298,9 +299,12 @@ void cpage_user_activity(void)
 
 /* --- drawing --- */
 
+/* Rectangles use the ink, text the foreground colour (Roland's pages set both, as the chromatic page's
+   inverted pad cells do): without the second, inverted text was drawn lit on a lit box. */
 void gfx_color(cpage_ctx *ctx, uint32_t rgb)
 {
     Ctx_SetInk(ctx, rgb);
+    Ctx_SetColors(ctx, rgb, rgb == GFX_OFF ? GFX_ON : GFX_OFF);
 }
 
 void gfx_font(cpage_ctx *ctx, int font)
