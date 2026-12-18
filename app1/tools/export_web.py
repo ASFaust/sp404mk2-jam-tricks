@@ -216,7 +216,7 @@ def main(argv):
         if p.id not in PUBLIC:
             continue
         used = Recorder(syms)
-        changes = mi.patch_changes(p, used)
+        changes = mi.patch_changes(p, used, audio=False)
         templates = [dict(anchors.template(a, old, new), why=why) for a, old, new, why in changes]
         imports = anchors.imports_reached(graph, sym_names, used.read) if p.payload else []
         for a, old, _, _ in changes:
@@ -224,7 +224,10 @@ def main(argv):
                 sites[a] = len(old)
         names |= anchors.anchor_names(templates) | set(imports)
         patches.append({"id": p.id, **PUBLIC[p.id], "group": p.group, "payload": p.payload,
-                        "warning": p.warning, "doc": p.doc, "changes": file_changes(changes),
+                        "warning": p.warning, "doc": p.doc, "audio_ram": p.audio_ram,
+                        # v5.52; the shrink comes last, and other releases get it from the
+                        # resolver (patcher.js skipbackChanges), not from templates
+                        "changes": file_changes(changes + (mi.audio_ram_changes() if p.audio_ram else [])),
                         "relocatable": templates, "imports": imports})
     import_names = [n for n, _ in anchors.read_imports()]
     rules = anchors.make_anchors(fw, names | set(import_names), sites)
@@ -248,7 +251,7 @@ def main(argv):
         "patches": patches,
         # For other versions: how to find each address (anchors.py) and the import table's order
         "resolve": {"anchors": rules, "imports": import_names, "flash": mi.FLASH_BASE,
-                    "payload_ram": mi.PAYLOAD_RAM, "scatter_table": mi.SCATTER_TABLE_NEW - mi.FLASH_BASE},
+                    "payload_ram": mi.PAYLOAD_RAM, "audio_ram": mi.AUDIO_RAM, "scatter_table": mi.SCATTER_TABLE_NEW - mi.FLASH_BASE},
     }
 
     n = 0

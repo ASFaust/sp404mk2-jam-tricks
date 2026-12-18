@@ -85,6 +85,7 @@ class Patch:
     warning: str = None      # shown to the user before choosing it
     payload: bool = False    # needs app1/payload/ compiled and appended
     diagnostic: bool = False # a tool for testing (meters, overlays), not a feature
+    audio_ram: bool = False  # takes AUDIO_RAM from the skip-back buffer (audio_ram_changes)
 
 
 def word(v):
@@ -383,10 +384,38 @@ def version_mark(sym):
     ]
 
 
-def patch_changes(p, sym):
-    """The changes patch p makes, with the version mark if it has a payload"""
+def patch_changes(p, sym, audio=True):
+    """The changes patch p makes, with the version mark if it has a payload, and with the
+    skip-back shrink if it uses AUDIO_RAM (audio=False leaves that out: export_web.py)"""
     changes = p.changes(sym) if callable(p.changes) else p.changes
-    return changes + version_mark(sym) if p.payload else changes
+    changes = changes + version_mark(sym) if p.payload else changes
+    return changes + audio_ram_changes() if p.audio_ram and audio else changes
+
+
+# Audio RAM: 3 MB under the payload's range, taken from the top of Roland's looper/skip-back
+# buffer (0x8383A424..0x83F7A424, 7.25 MB) by moving its end down to AUDIO_RAM wherever the
+# code builds it. Every user works out its planes and lengths from end - start when it runs,
+# and skip-back time is 5/7.25 of the buffer (docs/app1/topics/payload-ram.md, "Audio RAM").
+# The end is built by a movw/movt pair, the movt 8 bytes after the movw, at these 7 places.
+AUDIO_RAM = 0x83CC0000
+AUDIO_RAM_LIMIT = PAYLOAD_RAM
+SKIPBACK_END = 0x83F7A424
+SKIPBACK_END_SITES = ((0x8001C10E, 2), (0x8001C1B0, 2), (0x800459C6, 1), (0x8007049A, 2),
+                      (0x800710D2, 1), (0x8014268A, 0), (0x8014282A, 0))     # (movw, register)
+
+
+def audio_ram_changes():
+    ram_h = open(os.path.join(REPO, "app1/payload/ram.h")).read()
+    if f"#define AUDIO_RAM {AUDIO_RAM:#010X}u".replace("0X", "0x") not in ram_h:
+        raise ValueError("ram.h and make_image.py disagree about AUDIO_RAM")
+    out = []
+    for at, rd in SKIPBACK_END_SITES:
+        why = "skip-back buffer: end 0x83F7A424 -> AUDIO_RAM (3 MB for our audio)"
+        out.append((at, thumb_movw_movt("w", rd, SKIPBACK_END & 0xFFFF),
+                    thumb_movw_movt("w", rd, AUDIO_RAM & 0xFFFF), why))
+        out.append((at + 8, thumb_movw_movt("t", rd, SKIPBACK_END >> 16),
+                    thumb_movw_movt("t", rd, AUDIO_RAM >> 16), why))
+    return out
 
 
 def custom_pages(sym):

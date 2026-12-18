@@ -446,7 +446,10 @@ function scanCode(img, regions) {
   return { pairs, literals };
 }
 
-function skipbackChanges(img, table, payloadRam, code) {
+// The least skip-back buffer an audio_ram patch may leave (Tallfree runs with 2.5 MB)
+const AUDIO_MIN = 0x280000;
+
+function skipbackChanges(img, table, payloadRam, code, minSize = 0) {
   const { pairs, literals } = code;
 
   // The buffer ends within 1 MB under region 9 in every release (an older one has another pair
@@ -455,6 +458,7 @@ function skipbackChanges(img, table, payloadRam, code) {
                                                pairs.has(s + SKIPBACK_SIZE));
   if (starts.length !== 1) throw new Error(`the skip-back buffer was not found (${starts.length} candidates)`);
   const end = starts[0] + SKIPBACK_SIZE, newEnd = Math.min(end, payloadRam);
+  if (newEnd - starts[0] < minSize) throw new Error(`only ${((newEnd - starts[0]) / 1048576).toFixed(2)} MB of skip-back buffer would be left`);
 
   // Nothing but the buffer's end may point into [newEnd, REGION9)
   for (const [v, sites] of pairs) {
@@ -507,11 +511,24 @@ export function resolve(original, data) {
   } catch (e) {
     ramProblem = `payload RAM: ${e.message}`;
   }
+  // Patches with audio_ram move the end further down, to r.audio_ram. They always come with
+  // the payload, so their old bytes are what the payload's shrink (if any) left there.
+  let audioShrink = [], audioProblem = null;
+  if (data.patches.some(p => p.audio_ram)) {
+    try {
+      const after = new Map(shrink.map(c => [c.offset, c.new]));
+      audioShrink = skipbackChanges(original, table, r.audio_ram, code, AUDIO_MIN)
+        .map(c => ({ ...c, old: after.get(c.offset) ?? c.old, why: 'skip-back buffer: give its top to our audio RAM' }));
+    } catch (e) {
+      audioProblem = `audio RAM: ${e.message}`;
+    }
+  }
 
   const report = [], patches = [];
   for (const p of data.patches) {
     const problems = p.imports.filter(n => !(n in found)).map(n => `${n}: ${missing[n] || 'not found'}`);
     if (p.payload && ramProblem) problems.push(ramProblem);
+    if (p.audio_ram && audioProblem) problems.push(audioProblem);
     const changes = [];
     for (const t of p.relocatable) {
       try {
@@ -533,6 +550,7 @@ export function resolve(original, data) {
         if (!t.optional) problems.push(`${t.why}: ${e.message}`);   // optional: left out here
       }
     }
+    if (p.audio_ram) changes.push(...audioShrink);
     report.push({ id: p.id, name: p.name, ok: !problems.length, problems });
     if (!problems.length) patches.push({ ...p, changes });
   }

@@ -2,8 +2,8 @@
  "format": 1,
  "version": "1.0",
  "marker": "+jam-tricks-v1.0",
- "built": "2026-12-17",
- "source": "13ecfeb",
+ "built": "2026-12-18",
+ "source": "bc45417+changes",
  "firmware": [
   {
    "version": "5.52",
@@ -59,6 +59,7 @@
    "payload": false,
    "warning": null,
    "doc": "docs/app1/topics/effects-timeout.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 1475218,
@@ -97,6 +98,7 @@
    "payload": true,
    "warning": "Patterns with chromatic notes below -13 or above +18 play other notes on an SP-404MKII without this patch.",
    "doc": "docs/app1/topics/chromatic-mode.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 1015478,
@@ -504,6 +506,7 @@
    "payload": true,
    "warning": "Projects saved with a pad PITCH beyond +/-12 may not load correctly on an SP-404MKII without this patch.",
    "doc": "docs/app1/topics/chromatic-mode.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 1015478,
@@ -956,6 +959,7 @@
    "payload": true,
    "warning": "On an SP-404MKII without this patch, editing VARI or the chromatic mode of a pad set to POLY 2-8 resets that pad's VARI and mode to their defaults.",
    "doc": "docs/app1/topics/chromatic-mode.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 2371468,
@@ -1259,6 +1263,7 @@
    "payload": true,
    "warning": "Pads set to the new VARI value play like 'Backing' (with a longer splice) on an SP-404MKII without this patch.",
    "doc": "docs/app1/topics/time-stretch.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 1001710,
@@ -1655,6 +1660,7 @@
    "payload": true,
    "warning": null,
    "doc": "docs/app1/topics/tuner.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 2207748,
@@ -1894,6 +1900,7 @@
    "payload": true,
    "warning": null,
    "doc": "docs/app1/topics/sample-info.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 1492312,
@@ -2043,6 +2050,7 @@
    "payload": true,
    "warning": null,
    "doc": "docs/app1/topics/sample-info.md",
+   "audio_ram": false,
    "changes": [
     {
      "offset": 1492312,
@@ -5409,6 +5417,7 @@
   ],
   "flash": 1611137024,
   "payload_ram": 2214330368,
+  "audio_ram": 2211184640,
   "scatter_table": 2653952
  }
 }

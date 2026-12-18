@@ -76,6 +76,33 @@ cache misses during an erase became nearly certain.
 If we ever need more than ~460 KB, shrinking the skip-back buffer as Tallfree does is the next
 step (`resources/repos/tallfree/image/make_image.py`).
 
+## Audio RAM (3 MB, 2026-12-18)
+
+`0x83CC0000`..`0x83FC0000` (`AUDIO_RAM`, `ram.h`) sits directly under the payload's range and
+is taken from the top of the skip-back buffer, only by patches flagged `audio_ram` in
+`make_image.py`. No patch sets the flag yet; the first user will be the Plus note cache
+([time-stretch.md](time-stretch.md), "Note cache").
+
+- **How:** the buffer's end is built by a `movw`/`movt` pair at 7 places
+  (`make_image.py` `SKIPBACK_END_SITES`: `0x8001C10E`, `0x8001C1B0`, `0x800459C6`, `0x8007049A`,
+  `0x800710D2`, `0x8014268A`, `0x8014282A`, the `movt` 8 bytes after each). The patch makes them
+  build `0x83CC0000`.
+- **Why it is safe**, from the machine code at all 7 places (v5.52):
+  - `Looper_Init` (`FUN_80045968`) lays out the looper's four planes from `end − start` and
+    stores the plane pointers;
+  - the two clearing loops (`FUN_8001C1A8` and skip-back's `FUN_80142818`/`80142678`) also
+    count from `end − start`. Ghidra shows those counts as constants (`0x1D0000`) only because it
+    folds the two immediates;
+  - the `7.25` float in skip-back's setup turns the buffer length into skip-back time,
+    (length / 7.25) × 5. So skip-back stays proportional: 7.25 → 4.52 MB keeps 62 % of its time.
+  - Nothing else builds or loads an address in `0x83CC0000`..`0x83F7A424` (movw/movt pairs and the
+    literals that pc-relative loads read, `patcher.js` `scanCode`).
+- Tallfree runs with a 2.5 MB buffer. The resolver refuses `audio_ram` patches on a release that
+  would keep less than that.
+- Not yet tested on the device: skip-back and the looper with 4.52 MB.
+- Later: Vamp could borrow the rest of the buffer while it is open. That would need Roland's
+  writer paused and skip-back reset on the way out. Not researched.
+
 ## Open questions
 
 - Not yet confirmed on the device (as of writing): select projects several times, change

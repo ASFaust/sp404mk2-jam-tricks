@@ -187,6 +187,13 @@ table). Its start and end are built with `movw`/`movt`:
   all its sites shrinks the buffer consistently (Tallfree, `resources/repos/tallfree/image/make_image.py`,
   runs on devices with 2.5 MB). Skip-back capacity is 5/7.25 of the buffer, i.e. proportional.
 
+**Audio RAM** (2026-12-18): a patch flagged `audio_ram` (`make_image.py`) moves the end further
+down, to `AUDIO_RAM` = `0x83CC0000`, which gives our audio 3 MB ([payload-ram.md](payload-ram.md)). For v5.52 the 14
+changes are in that patch's `changes` (last). For other releases `resolve()` takes them from
+`skipbackChanges(…, r.audio_ram)`, with the bytes the payload's own shrink left there as `old`, and
+refuses the patch if less than 2.5 MB of buffer would be left. Checked: the resolved v5.52 image
+equals the listed one; v4.07 (both shrinks) and v5.00 move all 7 sites.
+
 **Decision:** the payload keeps a fixed range directly under the fixed boundary,
 `0x83FF0000 − size` (today `0x83FC0000`, 256 KB; 64 KB until 2026-12-18). The patcher sets the buffer end to
 `min(end, payload start)`. With today's firmware this changes nothing; if Roland's static data
@@ -255,6 +262,8 @@ range since 2026-12-18 takes 80 KB of that buffer.)
 
 - Struct layout changes are invisible to byte patterns; which offsets does the payload rely on,
   and can each one be read from a Roland instruction?
-- Does anything use the `7.25` float in a non-proportional way (a fixed length from the
-  start)? Tallfree's shrink says no for v5.52; to check per version.
+- ~~Does anything use the `7.25` float in a non-proportional way?~~ No, in v5.52 (2026-12-18,
+  machine code at all 7 end sites): each computes end − start when it runs; the float only
+  scales skip-back time to 5/7.25 of that ([payload-ram.md](payload-ram.md), "Audio RAM").
+  Other releases: not checked.
 - How to tell users to recover from a bad image (see [patching.md](../patching.md)).

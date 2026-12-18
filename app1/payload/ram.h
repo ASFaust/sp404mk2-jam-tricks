@@ -25,4 +25,10 @@
 #define PAYLOAD_CODE_END VAMP_LOOP_RAM
 #define PAYLOAD_RAM_END 0x83FEF3A0u
 
+/* Audio RAM: 3 MB right under the payload's range, taken from the top of Roland's looper/
+   skip-back buffer. Only patches flagged audio_ram (make_image.py) move the buffer's end down
+   to AUDIO_RAM; without one of them this memory is Roland's (docs/app1/topics/payload-ram.md). */
+#define AUDIO_RAM 0x83CC0000u
+#define AUDIO_RAM_SIZE 0x300000u
+
 #endif

@@ -448,6 +448,48 @@ to Plus needs nothing: tsx re-initialises whenever the marker isn't its own.
 
 Not yet tested on the device.
 
+## Note cache and Plus light (design, 2026-12-18)
+
+**Why:** with chromatic + Plus, 4–5 notes used up the CPU. In Vamp the same notes come round
+every loop, so rendering each one once and replaying it is nearly free.
+
+**Plus light** (the user's idea): cache Plus renders only at a few **levels** (pitches on a grid,
+e.g. every 3 semitones from the pad's own pitch). A note between levels plays the nearest level at
+rate q = 2^((note − level)/12), linearly interpolated, which shifts pitch and time together. That
+is what pitching costs anyway, and at most ±1.5 semitones away the time error is ±9 % and the
+formants move less than they already do in Plus.
+- Pick the nearest level; don't crossfade two. Two renders at different pitches can't be lined
+  up in phase, so a mix would chorus.
+- Fine for one-shots, percussive ones included (a hit 9 % longer or shorter). Wrong for loops
+  that must stay on the BPM: those keep full Plus.
+- A grid of 1 semitone is an exact cache for integer notes; FINE then only shifts by cents.
+- Later, maybe: correct the amplitude envelope for the time error (render-time envelope of the
+  level vs. the note's), which the user expects to help sustained sounds.
+
+**What a level holds:** the stretcher's 16-bit output, in blocks of 2,048 frames (8 KB stereo,
+the most one resampler call asks for). With each block it stores the stretcher's state at the
+block's start (`TsxState`, 0x328 bytes) and, every 64 frames, the source position and the read
+position reported to Roland. So:
+- **replaying** reports the same read advance as the render did, and Roland's streaming,
+  loop and end handling can't tell the difference;
+- **a note longer than the level so far** resumes the stretcher from the snapshot of the first
+  missing block, with `base` remapped to this voice's ring, and extends the level;
+- only one voice extends a level at a time; another that catches up copies the writer's live
+  state and renders on its own.
+
+**Key:** voice object = `TsxStretcher` − 0x140 (sample-loop.md): the pad (`[0x509D]`), its
+sample record (`[0x5099]`: START, end, LOOP), play mode `[0x37]`, loop `[9]`, plus the level's
+`rate_q14`, the time ratio, mono/stereo, and a hash of the first input frames. Roland applies the pad's
+volume envelope while it reads the source (`Env_Apply*`), so the input includes it: a changed
+envelope must miss (the hash covers its attack).
+
+**Memory:** `AUDIO_RAM`, 3 MB (payload-ram.md), about 16 s of stereo audio, as 384 blocks of 8 KB
+and the snapshots, with least-recently-used levels evicted first. Inside Vamp the whole 7.25 MB
+would be better later.
+
+**First play of a level:** render at the level's pitch, record it, and play it at q right
+away, which costs the same as Plus today.
+
 ## Key functions
 
 | Address | Name | What it does |
