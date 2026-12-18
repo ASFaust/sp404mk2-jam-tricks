@@ -31,7 +31,7 @@ int host_get(int what) {
     case 3: return T->beats; case 4: return T->first; case 5: return T->n; case 6: return V->recording;
     case 7: return V->found_ready; case 8: return V->found.length; case 9: return V->found.one;
     case 10: return V->found.beats; case 11: return V->found.n; case 12: return T->parts;
-    case 13: return V->want_swing; case 14: return V->want_grid; case 15: return V->track; default: return T->letters[what - 100]; } }
+    case 13: return V->want_swing; case 14: return V->want_grid; case 15: return V->track; case 16: return V->beat; case 17: return V->looping; default: return T->letters[what - 100]; } }
 void host_set(int once, int meter, int quant) { V->want_once = once; V->want_meter = meter; V->want_quant = quant; }
 void host_rec(void) { V->rec_asked++; }
 void host_swing(int s) { V->want_swing = s; }

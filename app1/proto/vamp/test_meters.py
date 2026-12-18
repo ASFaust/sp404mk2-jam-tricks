@@ -77,9 +77,43 @@ def check(name, b_notes, mode, twice=False, beats=3, offset=0.0):
     return failed > 1
 
 
+def fresh_after_clear(seed):
+    """FOUR on track A at 120 BPM, DEL + BANK A (no other track has notes), then FOUR at 90 BPM twice:
+    Vamp starts over, so the new riff sets its own tempo instead of keeping the old one."""
+    rng, sent = random.Random(seed), []
+    t = 0.0
+    v = test_c.CVamp(lambda on, p: sent.append((t, p)) if on else None, once=0)
+    q2 = 60 / 90
+    ev = [(1 + (b + k * 4) * Q + rng.gauss(0, .01), p) for k in range(2) for b, p in FOUR]
+    start = 9
+    ev += [(start + (b + k * 4) * q2 + rng.gauss(0, .01), p) for k in range(2) for b, p in FOUR]
+    todo = sorted([(x, 1, p) for x, p in ev] + [(x + .1, 0, p) for x, p in ev], key=lambda e: e[0])
+    cleared = None
+    for ms in range(int(1000 * (start + 8 * q2 + 3))):
+        t = ms / 1000
+        if cleared is None and t >= 7:
+            v.clear_track(t, 0)
+            v.tick(t)
+            cleared = (lib.host_get(16), lib.host_get(17), lib.host_get(15))
+        while todo and todo[0][0] <= t:
+            _, on, p = todo.pop(0)
+            v.note(t, on, p)
+        v.tick(t)
+    return cleared, lib.host_get(17), lib.host_get(5), lib.host_get(1) / test_c.TK
+
+
 def main():
     bad = 0
     bad += check("TWICE: B in 3/4 over A in 4/4", THREE, 0, twice=True)
+    wrong, why = 0, ""
+    for seed in range(20):
+        cleared, looping, n, length = fresh_after_clear(seed)
+        ok = cleared == (0, 0, 0) and looping and n == 5 and abs(length - 4 * 60 / 90) < .02
+        if not ok and not why:
+            why = f" seed {seed}: after DEL (beat, looping, track) {cleared}, then looping {looping}, {n} notes, {length:.3f} s"
+        wrong += not ok
+    print(f"{'DEL + BANK on the only track: a new start, new tempo':52} {'ok' if not wrong else 'FAILED'} ({wrong} of 20 wrong{why})")
+    bad += wrong > 0
     bad += check("TWICE, all 80 ms late: B on A's beats", THREE, 0, twice=True, offset=.08)
     bad += check("ONCE: B in 3/4", THREE, 1)
     bad += check("ONCE + RESTS: B in 3/4, a rest on beat 3", [(0, 36), (0.5, 38), (1, 41), (2, R)], 2)

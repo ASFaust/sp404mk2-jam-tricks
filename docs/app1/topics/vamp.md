@@ -296,7 +296,12 @@ Five tracks, A-E (UX question 8). Everything below that the doc left open is a *
 - All tracks share the tempo; since round 2, item 6, each has its own part length, meter and grid, and its own
   chain, so x2 and the sequence edit work on the selected track (1 to 16 parts each).
 - **DEL is held, not pressed** (2026-12-18, round 2): **DEL + BANK** clears that track (an empty one: pop-up
-  TRACK x IS EMPTY). If no other track has notes, Vamp listens afresh. **DEL + SHIFT** (or SHIFT + DEL) clears all
+  TRACK x IS EMPTY). If no other track has notes, Vamp is back where it began (the user's rule, 2026-12-18):
+  no loop and no tempo, so the next riff sets its own instead of being played into the old one (test_meters.py).
+  The releases of DEL, and of BANK while DEL is held, don't reach Roland; after a clear the page redraws whole.
+  The black screen after a clear (device, 2026-12-18): when Roland's pop-up closes, the screen under it is blank
+  until the page draws again, and a still page (no loop running) never did. Every Vamp pop-up now notes when it
+  opened, and the page redraws once it has closed. **DEL + SHIFT** (or SHIFT + DEL) clears all
   of them and the tempo. **DEL + pad** deletes every note of that pad from the selected track (on the chromatic page
   a pad is a note, so that note); on Vamp's page the pad doesn't sound, on the chromatic page it does (Roland's
   page plays it before Vamp sees it). Each is one undo step; undo selects the track it restored. DEL alone does

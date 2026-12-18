@@ -214,6 +214,16 @@ static char *put(char *p, const char *s)
     return p;
 }
 
+/* After a clear: the whole page again, and Roland's parts of it (the screen may go back to how Vamp
+   began: no loop, no tempo). */
+static void redraw_all(void)
+{
+    DRAWN = 0;
+    CHROM_TITLE = TITLE_NONE;
+    REDRAW_FLAGS = 0xFFFF;
+    cpage_redraw();
+}
+
 /* DEL + BANK: that track. A pop-up text is built on the stack: Popup_Show copies it. */
 static const char *clear_track(int k, char *buf)
 {
@@ -225,6 +235,7 @@ static const char *clear_track(int k, char *buf)
         return buf;
     }
     V->cmd_clear = (uint8_t)(1 + k);
+    redraw_all();
     *put(p, " CLEARED") = 0;
     return buf;
 }
@@ -239,6 +250,7 @@ static const char *command(int key, char *buf)
             return clear_track(key - KEY_BANK_A, buf);
         if (key == KEY_SHIFT) {
             V->cmd_clear = CLEAR_ALL;
+            redraw_all();
             return "VAMP: ALL CLEARED";
         }
         return "";
@@ -246,6 +258,7 @@ static const char *command(int key, char *buf)
     if (Key_IsHeld(KEY_SHIFT)) {
         if (key == KEY_DEL) {
             V->cmd_clear = CLEAR_ALL;
+            redraw_all();
             return "VAMP: ALL CLEARED";
         }
         return key == KEY_PATTERN_SELECT ? undo() : 0;
@@ -268,10 +281,18 @@ static const char *command(int key, char *buf)
     return 0;
 }
 
+/* Roland's pop-up. When it closes, the screen under it is blank until the page draws again, and a
+   still page (no loop running, as after a clear) never would: vamp_tick redraws it then. */
+static void popup(const char *text, int ms)
+{
+    Popup_Show(text, ms);
+    V->popup_at = V->clock | 1;
+}
+
 static void show(const char *text, int own_page)
 {
     if (text && *text)
-        Popup_Show(own_page ? text + 6 : text, POPUP_MS);       /* without "VAMP: " on our page */
+        popup(own_page ? text + 6 : text, POPUP_MS);       /* without "VAMP: " on our page */
 }
 
 /* From hook_chrom_on_key (chrom.c); 1 = the key was for us */
@@ -356,6 +377,10 @@ static void vamp_tick(int ms)
     /* Draw only when something changed: the loop's parts, the pass, 1/64 of it, the settings. */
     if (!vamp_ready || V->cmd_start)
         return;
+    if (V->popup_at && (uint32_t)(V->clock - V->popup_at) > (uint32_t)TK((POPUP_MS + 100) / 1000.0f)) {
+        V->popup_at = 0;                /* the pop-up has gone: draw the page again */
+        redraw_all();
+    }
     int cells = V->looping ? T->cells : 0;      /* the loop may have gone (DEL, undo) or shrunk */
     if (!cells)
         V->sel_on = V->menu = 0;
@@ -592,7 +617,7 @@ static void edit_press(void)
         if (n == cells)
             ;
         else if (vamp_length_notes(n) > MAX_NOTES)
-            Popup_Show("LOOP IS FULL", POPUP_MS);
+            popup("LOOP IS FULL", POPUP_MS);
         else if (post_edit(EDIT_LENGTH, n) && V->sel >= n)
             V->sel = (uint8_t)(n - 1);
     } else if (V->item == ITEM_MOVE) {
@@ -603,9 +628,9 @@ static void edit_press(void)
     } else {
         V->menu = MENU_NONE;
         if (V->item == ITEM_DELETE && cells == 1)
-            Popup_Show("THE ONLY PART: DEL", POPUP_MS);
+            popup("THE ONLY PART: DEL", POPUP_MS);
         else if (V->item == ITEM_DUPLICATE && (cells >= MAX_CELLS || T->n + notes_in(V->sel) > MAX_NOTES))
-            Popup_Show("LOOP IS FULL", POPUP_MS);
+            popup("LOOP IS FULL", POPUP_MS);
         else if (post_edit(V->item == ITEM_DELETE ? EDIT_DELETE : V->item == ITEM_DUPLICATE ? EDIT_DUPLICATE
                            : EDIT_REVERSE, 0)) {
             if (V->item == ITEM_DELETE && V->sel == cells - 1)
@@ -783,7 +808,7 @@ static void delete_pad(int pad)
         for (int i = 0; i < T->n; i++)
             hit |= T->notes[i].pad == pad && T->notes[i].note == PLAIN;
     if (!hit) {
-        Popup_Show("NOTHING TO DELETE", POPUP_MS);
+        popup("NOTHING TO DELETE", POPUP_MS);
         return;
     }
     if (V->del_done != V->del_asked)
@@ -791,7 +816,7 @@ static void delete_pad(int pad)
     V->del_pad = (uint8_t)pad;
     V->del_note = PLAIN;
     V->del_asked++;
-    Popup_Show("PAD DELETED", POPUP_MS);
+    popup("PAD DELETED", POPUP_MS);
 }
 
 static int vamp_pad(void *page, int down, int pad, int velocity)
@@ -887,8 +912,11 @@ static int sample_row_key(int down, int key)
     return 1;
 }
 
+/* DEL, and BANK while DEL is held, were all ours on the way down: Roland doesn't see them come up */
 static int vamp_key_up(int key)
 {
+    if (key == KEY_DEL || (Key_IsHeld(KEY_DEL) && key >= KEY_BANK_A && key <= KEY_BANK_E))
+        return 1;
     return effect_key(0, key) || sample_row_key(0, key);
 }
 
@@ -952,10 +980,10 @@ static int vamp_key_down(int key)
         return 1;
     }
     if (key == KEY_COPY && V->looping && (2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES))
-        Popup_Show("LOOP IS FULL", POPUP_MS);
+        popup("LOOP IS FULL", POPUP_MS);
     if (key == KEY_REC_SETTING && vamp_ready) {
         V->chords = !V->chords;
-        Popup_Show(V->chords ? "REC: CHORD" : "REC: SINGLE", POPUP_MS);
+        popup(V->chords ? "REC: CHORD" : "REC: SINGLE", POPUP_MS);
     }
     if (key >= KEY_BANK_A && key <= KEY_BANK_E) {
         TopScreen_HandleKey(cpage_object(), 1, key);
