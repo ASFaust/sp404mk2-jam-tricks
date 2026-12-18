@@ -671,7 +671,7 @@ static int effect_key(int down, int key)
     int bus = PickStore_Get(PICK_STORE, 0x3A, 0);
     if (key < KEY_EFFECT_1 || key > KEY_EFFECT_6 || !page)
         return 0;
-    if (!Key_IsHeld(KEY_SHIFT) && !Key_IsHeld(KEY_VALUE_PRESS) && !Key_IsHeld(KEY_BUS)
+    if (!Key_IsHeld(KEY_SHIFT) && !Key_IsHeld(KEY_VALUE_PRESS) && !Key_IsHeld(KEY_REMAIN)
             && Efx_Get(EFX, EFX_LIT, bus) == key - KEY_EFFECT_1 + 1) {
         if (down && !Page_HasEfxEdit(page)) {
             EfxEdit_OpenOn(page, 1);
@@ -694,13 +694,13 @@ static int effect_key(int down, int key)
     return 1;
 }
 
-/* The sample mode row (BPM SYNC, REVERSE, LOOP, GATE, ROLL) works on the selected pad as on the top
-   screen, which passes their presses, and the releases of GATE and ROLL, to TopScreen_HandleKey.
-   (Its filters before that act only in a MIDI controller mode.) SHIFT + GATE, a pad mute mode, is
+/* The sample mode row (BPM SYNC, GATE, LOOP, REVERSE, ROLL) works on the selected pad as on the top
+   screen, which passes their presses, and the releases of REVERSE and ROLL, to TopScreen_HandleKey.
+   (Its filters before that act only in a MIDI controller mode.) SHIFT + REVERSE, a pad mute mode, is
    for the top screen only: Roland checks the page. */
 static int sample_row_key(int down, int key)
 {
-    if (key < KEY_BPM_SYNC || key > KEY_ROLL || (!down && key < KEY_GATE))
+    if (key < KEY_BPM_SYNC || key > KEY_ROLL || (!down && key < KEY_REVERSE))
         return key >= KEY_BPM_SYNC && key <= KEY_ROLL;
     TopScreen_HandleKey(cpage_object(), down, key);
     REDRAW_FLAGS = 0xFFFF;              /* their lights */
