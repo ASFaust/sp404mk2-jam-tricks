@@ -184,12 +184,19 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    - DEL alone does nothing (no accidental clears).
    - START/END: reset the listener (forget what the recognizer heard, keep the loop). Its key code and
      SUB PAD's are not known yet (gaps in page.h: 0x17, 0x19, 0x1C); read them in `TopScreen_HandleKey`.
-2. **Knobs: swing per track, CTRL 3 the quantize grid.** No more SHIFT for swing. The grid offers what
-   Roland offers where it quantizes (REC SETTING's quantize list, to be read in the firmware): 8ths,
-   16ths, 8th triplets, 16th triplets, ... Swing and grid are stored per track.
-   **To decide:** the three knobs are in use today (CTRL 1 ONCE/TWICE, CTRL 2 hint AUTO/4/4/3/4,
-   CTRL 3 quantize strength), so two have to move, e.g. CTRL 1 record mode, CTRL 2 swing, CTRL 3 grid,
-   and hint and strength on the SHIFT page.
+2. **Knobs depend on the selected track** (decided by the user, 2026-12-18). The hint and the record
+   mode only matter before a track has notes, and swing only after:
+
+   | | Empty track | Track with notes |
+   |---|---|---|
+   | CTRL 1 | hint: AUTO, 4/4, 3/4 | swing (per track) |
+   | CTRL 2 | quantize grid | quantize grid |
+   | CTRL 3 | quantize strength | quantize strength |
+   | VALUE wheel | record mode: TWICE, ONCE, ONCE + SUB PAD rests (working name) | select a part (sequence edit) |
+
+   No SHIFT page for knobs any more. The grid offers what Roland offers where it quantizes (REC
+   SETTING's quantize list, to be read in the firmware): 8ths, 16ths, 8th triplets, ... Grid and
+   strength are stored per track too.
 3. **A bar counter in chromatic mode:** current bar / total bars (1/4, 2/4, 3/4, 4/4), to see whether
    what you want to play fits or needs COPY first.
 4. **CHANGE LENGTH, a fifth item in the sequence edit menu** (next to MOVE, DELETE, DUPLICATE, REVERSE):
