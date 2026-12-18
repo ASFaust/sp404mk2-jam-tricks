@@ -22,7 +22,7 @@ It patches a file you supply locally in your browser; firmware is not uploaded.
 ## Work on the features
 
 See [app1/README.md](app1/README.md) for build and Ghidra setup,
-[the feature roadmap](docs/app1/goals.md), and [the APP1 notes](docs/app1/topics/README.md).
+[the feature roadmap](docs/app1/goals.md), [the work queue](docs/app1/backlog.md), and [the APP1 notes](docs/app1/topics/README.md).
 
 ```
 app1/payload/         C and Thumb assembly for the features

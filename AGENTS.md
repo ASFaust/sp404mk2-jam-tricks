@@ -15,3 +15,6 @@ change tested on hardware. Preserve upstream attribution.
 The website loads `web/standalone.html` from this repository through a GitHub raw URL.
 After page or manifest changes, regenerate it with `package_web.py` and run its `--check`.
 `export_web.py` regenerates it automatically. Commit the generated HTML with its sources.
+
+Work through `docs/app1/backlog.md` top to bottom, one item at a time; after each item, update its
+state there and commit.
