@@ -16,6 +16,29 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from emu import Unit
+from vamp_layout import BASE, layout
+
+L = layout()
+
+
+def vamp_u8(u, field):
+    return u.u8(BASE + L[field])
+
+
+def track_n(u, k=0):
+    return u.u32(BASE + L["tracks"] + k * L["vtrack_size"] + L["track_n"])
+
+
+def riff(u, pads, step=0.25, times=2):
+    """Play PADS evenly, STEP seconds apart, TIMES over. Hits are held 80 ms: shorter ones get lost
+    when the emulator runs slower than real time (several units at once)."""
+    t0 = time.time()
+    for i in range(times * len(pads)):
+        while time.time() < t0 + i * step:
+            time.sleep(0.001)
+        u.analog(pads[i % len(pads)], 40)
+        time.sleep(0.08)
+        u.analog(pads[i % len(pads)], 4095)
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PATCHES = "no-efx-timeout,scale-pads,chrom-voices,vamp"
@@ -128,7 +151,24 @@ def chromatic_and_back(u):
     back_to_vamp(u, base, "chromatic, EXIT")
 
 
+def loop_forms(u):
+    vamp(u)
+    check(vamp_u8(u, "looping") == 0, "a loop before anything was played")
+    riff(u, ["1", "2", "3", "2", "5", "2", "3", "2"])
+    u.wait(1.5)
+    check(vamp_u8(u, "looping") == 1, "a riff played twice: no loop")
+    n = track_n(u)
+    check(n >= 8, "the loop has %d notes, 8 expected" % n)
+    clock = u.u32(BASE + L["clock"])
+    u.press("START/END", after=1.0)
+    u.press("EXIT", after=1.0)
+    check(u.page() == VAMP, "START/END, EXIT: page %d" % u.page())
+    check(vamp_u8(u, "looping") == 1 and track_n(u) == n, "the loop changed over START/END")
+    check(u.u32(BASE + L["clock"]) != clock, "Vamp's clock stopped")
+
+
 TESTS = {
+    "loop": loop_forms,
     "pitch_speed": roland_page_and_back("PITCH/SPEED", 4),
     "start_end": roland_page_and_back("START/END", 5),
     "resample": roland_page_and_back("RESAMPLE", 14),

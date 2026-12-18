@@ -15,6 +15,8 @@ Our side is `app1/emu/`:
   (about 45 s).
 - `test_vamp_pages.py`: Vamp's page tests (Roland's pages from Vamp come back to it, the screen is
   never left blank, BUS FX toggles). Each test boots its own unit; all run in parallel (~65 s).
+- `vamp_layout.py`: offsets in Vamp's state, compiled with arm-none-eabi-gcc at test time, so tests
+  can read `looping`, the tracks' notes, the clock.
 - `probe_keys.py`: every panel key, on the top screen and in Vamp: which page it opens, where EXIT
   goes (the measured table in [vamp-pages.md](vamp-pages.md)).
 - `panel_keys.json`, `panel_analog.json`: the key matrix and analog channels, from dm-404's
@@ -59,6 +61,12 @@ To keep it, move it somewhere durable (needs the user's OK for where).
 - Boot is ~45 s per unit, so each test costs a boot; they run in parallel (the machine has 256
   cores).
 
+**Time in the emulator is not wall-clock time.** The firmware's clock follows the emulated CPU
+(DWT cycle counter), which runs faster or slower than real time with the host's load: the same
+2 s riff gave loops from 35000 to 47000 ticks with 8 units at once. Pad hits from Python must be
+held 80 ms (50 ms ones got lost). So tests check what happens, not exact timing; the recognizer's
+timing stays with the host tests (`app1/proto/vamp`).
+
 ## Found with it (2026-12-18)
 
 1. **Black screen after an effect display in Vamp.** EXIT from DELAY, MFX, ... left Vamp's page
@@ -73,4 +81,5 @@ To keep it, move it somewhere durable (needs the user's OK for where).
 4. Pages that leave by asking for the top screen (START/END page 5, RESAMPLE 14) lost Vamp: their
    EXIT now comes back to Vamp (`hook_request_page`).
 
-The tests fail on the build from before these fixes (5 of 9) and pass after.
+The tests fail on the build from before these fixes (5 of 9) and pass after. Since then a 10th:
+`loop` (a riff played twice on the pads makes a loop of 8 notes; it keeps running over START/END).
