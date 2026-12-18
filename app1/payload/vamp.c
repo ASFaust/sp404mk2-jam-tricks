@@ -240,7 +240,12 @@ void vamp_panel_tick(void)
     int page = UI_GetCurrentPage();
     if (page != PAGE_TOP)
         SHOWN = 1;
-    else if (SHOWN) {                   /* left, by whatever way */
+    else if (SHOWN && cpage_requested() == &vamp_page && !cpage_current()) {
+        /* Vamp is a mode (vamp-pages.md): the top screen came while it runs, by a way that isn't
+           Vamp's EXIT (SHIFT + EXIT on SHIFT + START/END's page 8, found by the fuzz test,
+           2026-12-18): back to Vamp's page. Its EXIT closes it by "back", which ends ACTIVE. */
+        cpage_open(&vamp_page);
+    } else if (SHOWN) {                 /* left, by whatever way */
         V->cmd_stop = 1;
         return;
     }

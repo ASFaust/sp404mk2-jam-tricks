@@ -5,6 +5,24 @@ Draft 2026-12-18 (backlog round 5, items 6–8), for the user to review: "does t
 The "Measured" section below is from the emulator (emulator.md, `app1/emu/probe_keys.py`); the
 table under it was the draft from the decompiler, kept for its notes.
 
+## Vamp is a mode (the rules, 2026-12-18)
+
+Agreed with the user: Vamp is more than one more page.
+
+1. **Vamp's page is home** while Vamp runs; it stands in for the top screen.
+2. **Roland's pages are side trips:** START/END, PITCH/SPEED, RESAMPLE, the effect displays, the
+   chromatic page, ... Every way out of them leads back to Vamp's page.
+3. **Some of Roland's features are off** in Vamp: sampling (REC, SHIFT + REC), copy (COPY,
+   SHIFT + COPY), pattern select. REC and COPY are Vamp's own.
+4. **One way out:** EXIT on Vamp's page (with SHIFT or DEL held too). It stops the loop.
+
+How it is kept:
+- `hook_request_page`: a page that asks for the top screen while Vamp is requested gets Vamp's page.
+- `vamp_panel_tick`: if the top screen shows anyway (a way that doesn't ask for it: SHIFT + EXIT on
+  page 8, which SHIFT + START/END opens), Vamp's page is opened again.
+- Checked by `app1/emu/fuzz_vamp.py` (random keys, pads, SHIFT and DEL held through several
+  presses, let go in any order) and `explore_vamp.py` (every key from every screen, breadth-first).
+
 ## How a page opened from Vamp comes back
 
 Vamp's page lives on the borrowed page id 93 (custom-pages.md). When a Roland page opens on top of

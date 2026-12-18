@@ -17,6 +17,12 @@ Our side is `app1/emu/`:
   never left blank, BUS FX toggles). Each test boots its own unit; all run in parallel (~65 s).
 - `vamp_layout.py`: offsets in Vamp's state, compiled with arm-none-eabi-gcc at test time, so tests
   can read `looping`, the tracks' notes, the clock.
+- `fuzz_vamp.py`: random steps (keys, SHIFT/DEL held through several presses and let go in any
+  order, pads, wheel, knobs) with a loop running; after each, the rules of Vamp as a mode
+  (vamp-pages.md). A failure prints the seed and the last steps; `--seeds N --trace` replays it.
+  On the build before the pass-through it fails 2 of 8 seeds.
+- `explore_vamp.py`: breadth-first over Vamp's screens: every key, SHIFT + key and wheel detent from
+  every screen found, the same rules; writes the measured state machine as JSON.
 - `probe_keys.py`: every panel key, on the top screen and in Vamp: which page it opens, where EXIT
   goes (the measured table in [vamp-pages.md](vamp-pages.md)).
 - `panel_keys.json`, `panel_analog.json`: the key matrix and analog channels, from dm-404's
@@ -80,6 +86,10 @@ timing stays with the host tests (`app1/proto/vamp`).
    pop-up ends.
 4. Pages that leave by asking for the top screen (START/END page 5, RESAMPLE 14) lost Vamp: their
    EXIT now comes back to Vamp (`hook_request_page`).
+
+5. **Vamp ended (and page.c kept it requested) when the top screen came by a way that isn't a
+   request:** SHIFT + START/END opens page 8; SHIFT + EXIT there goes to the top screen directly.
+   Found by the fuzz test; Vamp's page now opens again.
 
 The tests fail on the build from before these fixes (5 of 9) and pass after. Since then a 10th:
 `loop` (a riff played twice on the pads makes a loop of 8 notes; it keeps running over START/END).
