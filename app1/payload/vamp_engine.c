@@ -7,6 +7,7 @@
 #include "vamp_state.h"
 
 #define GRACE TK(0.06f)                 /* the loop waits this long for a player who plays along */
+#define REST_GRACE TK(0.08f)            /* RESTS: a note this late on the bar line still continues the riff */
 #define CHORD_GAP TK(0.05f)
 #define LONG_AGO (-0x40000000)
 
@@ -64,6 +65,7 @@ void vamp_reset(int flush)
     V->edit_done = V->edit_asked;
     V->forget_done = V->forget_asked;
     V->del_done = V->del_asked;
+    V->rest_done = V->rest_asked;
     V->take_open = 0;
 }
 
@@ -186,8 +188,9 @@ int32_t vamp_snap(int32_t pos, int finer)
 }
 #define snap vamp_snap
 
-/* start: LONG_AGO, or when beat 1 of the loop shall come (ONCE) */
-static void take_over(const struct vfound *f, int32_t now, int32_t start)
+/* start: beat 1 of the loop (LONG_AGO: as found). Notes due up to `replay` ago still play now (RESTS
+   starts after its bar line); older ones count as played. */
+static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_t replay)
 {
     if (!V->looping)
         vamp_undo_save();               /* undo goes back to listening */
@@ -230,7 +233,7 @@ static void take_over(const struct vfound *f, int32_t now, int32_t start)
         n->vel = f->notes[i].vel;
         n->cell = 0;
         n->by = LONG_AGO;
-        n->done = due(c, n) < now - TK(0.02f) ? c : c - 1;      /* c: the player has just played it */
+        n->done = due(c, n) < now - replay ? c : c - 1;         /* c: the player has just played it */
     }
     /* usual and smallest gap between the steps */
     int32_t gaps[MAX_HIST];
@@ -681,24 +684,28 @@ int vamp_edit(int op, int cell, int dir, int32_t now)
 int32_t vamp_starts_in(int32_t now)
 {
     const struct vplan *p = &V->plan;
-    return V->heard[0].t + p->length + p->length / p->beats * p->meter - now;
+    int32_t silent = V->once == MODE_RESTS ? 0 : p->length / p->beats * p->meter;
+    return V->heard[0].t + p->length + silent - now;
 }
 
-/* Loop what was played, with beat 1 at `at`. */
-static void start_once(int32_t at, int32_t now)
+/* Loop what was played, with beat 1 at `at`. Rests only gave the timing: they don't go in. */
+static void start_once(int32_t at, int32_t now, int32_t replay)
 {
     struct vfound *f = &V->found;
     f->length = V->plan.length;
     f->beats = V->plan.beats;
     f->one = V->heard[0].t;
-    f->n = V->heard_n;
-    for (int i = 0; i < f->n; i++) {
-        f->notes[i].pos = V->heard[i].t - f->one;
-        f->notes[i].pad = V->heard[i].pad;
-        f->notes[i].note = V->heard[i].note;
-        f->notes[i].vel = V->heard[i].vel;
+    f->n = 0;
+    for (int i = 0; i < V->heard_n; i++) {
+        if (V->heard[i].pad == PAD_REST)
+            continue;
+        f->notes[f->n].pos = V->heard[i].t - f->one;
+        f->notes[f->n].pad = V->heard[i].pad;
+        f->notes[f->n].note = V->heard[i].note;
+        f->notes[f->n].vel = V->heard[i].vel;
+        f->n++;
     }
-    take_over(f, now, at);
+    take_over(f, now, at, replay);
     V->bare = 1;
 }
 
@@ -713,8 +720,16 @@ static void wait_for_end(int32_t now)
         }
         return;
     }
-    if (vamp_starts_in(now) < TK(0.05f))
-        start_once(V->heard[0].t + V->plan.length + V->plan.length / V->plan.beats * V->plan.meter, now);
+    int32_t in = vamp_starts_in(now);
+    if (V->once == MODE_RESTS) {
+        /* No silent bar: the riff ends at the first bar line that passes with nothing on it, neither a
+           note nor a rest. A note on it (up to REST_GRACE late) asks for a new plan, so this waits.
+           The loop then starts on that bar line, after the fact: what it has missed plays now. */
+        if (in <= -REST_GRACE)
+            start_once(now + in, now, -in + TK(0.02f));
+    } else if (in < TK(0.05f)) {
+        start_once(now + in, now, TK(0.02f));
+    }
 }
 
 /* Still listening: start afresh. */
@@ -847,6 +862,14 @@ void vamp_tick_engine(int32_t now)
         forget();
         V->take_open = 0;
     }
+    while (V->rest_done != V->rest_asked) {    /* SUB PAD in RESTS: a note nobody hears */
+        V->rest_done++;
+        if (!V->looping && V->once == MODE_RESTS) {
+            int32_t t = V->rest_t;
+            vamp_note(t, 1, PAD_REST, PLAIN, 1);
+            vamp_note(t + TK(0.05f), 0, PAD_REST, PLAIN, 0);
+        }
+    }
     if (V->del_done != V->del_asked) {
         V->del_done = V->del_asked;
         vamp_delete_key(V->del_pad, V->del_note);
@@ -880,7 +903,7 @@ void vamp_tick_engine(int32_t now)
     if (!V->looping && V->found_ready) {
         uint32_t newer = V->heard_count - V->found.heard;
         int from = V->heard_n - (int)newer;
-        take_over(&V->found, now, LONG_AGO);
+        take_over(&V->found, now, LONG_AGO, TK(0.02f));
         V->found_ready = 0;
         V->take_open = 1;               /* these belong to the take-over: one undo for both */
         V->take_cycle = TAKE_ANY;
@@ -893,7 +916,7 @@ void vamp_tick_engine(int32_t now)
         wait_for_end(now);
     if (V->looping && V->bare && V->plan_for == V->plan_asked && V->plan.beats
             && V->plan.length != V->length)     /* the hint changed */
-        start_once(V->t0 + vamp_pass(now + TK(0.15f)) * V->length, now);
+        start_once(V->t0 + vamp_pass(now + TK(0.15f)) * V->length, now, TK(0.02f));
     if (V->looping)
         play(now);
 }

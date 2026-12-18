@@ -399,7 +399,8 @@ static void plan_poll(int32_t now)
     }
     int32_t quiet = now - V->heard[n - 1].t;
     float released = (float)(V->released - V->heard[0].t) * (1.0f / TK_PER_S);
-    if (V->plan_asked != asked || (!cells && (quiet < TK(0.3f) || now - V->released < TK(CHORD))))
+    int32_t wait = V->once == MODE_RESTS ? TK(0.1f) : TK(0.3f);    /* RESTS: its bar line comes soon */
+    if (V->plan_asked != asked || (!cells && (quiet < wait || now - V->released < TK(CHORD))))
         return;
     struct vsearch *srch = &V->search;
     if (srch->asked != asked) {

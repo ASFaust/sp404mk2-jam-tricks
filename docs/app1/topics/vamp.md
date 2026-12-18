@@ -64,7 +64,8 @@ the last column.
 | CTRL 1 | Empty track: hint AUTO, 4/4, 3/4. With notes: SWING of the selected track (built, see "Swing") | yes | `m` |
 | CTRL 2 | GRID of the selected track: AUTO, 4, 4.3, 8, 8.3, 16, 16.3, 32 (built, see "Swing") | yes | |
 | CTRL 3 | QUANT (strength) of the selected track | yes | `--quantize` |
-| VALUE wheel on an empty track | Record mode: TWICE, ONCE (RESTS to come) | yes | `o` |
+| VALUE wheel on an empty track | Record mode: TWICE, ONCE, ONCE + RESTS (built, see item 5 of "Next, round 2") | yes | `o` |
+| SUB PAD | In ONCE + RESTS while listening: a rest (heard for the timing, never played) | yes | |
 | Effect buttons | Effect off: turns it on and opens its page. On: opens its page. On its page: turns it off | yes | |
 | SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
 | SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); on the selected one: mute. Built, see "Tracks" | yes | |
@@ -220,7 +221,19 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    edit" below.
 5. **A third record mode, RESTS:** besides TWICE and ONCE, SUB PAD plays an empty note, a beat that
    lengthens the line with nothing playing. It may make ONCE's silent bar unnecessary; kept as a
-   separate mode so the two can be compared.
+   separate mode so the two can be compared. **Built** (PC tests `test_rests.py`), shown as ONCE + RESTS:
+   - SUB PAD (key `0x13`) while listening posts a rest to SMPL_TASK (`rest_asked`, `rest_t`), which hears
+     it as a note of pad `PAD_REST` (0xFE). The ONCE guess sees it like any note (beat, bar line, end
+     pause), the loop doesn't get it, and the listening screen draws it as a short tick. Elsewhere
+     SUB PAD does what Roland does.
+   - **No silent bar:** the riff ends at the first bar line that passes with nothing on it, neither a
+     note nor a rest. A note up to 80 ms late on the bar line still continues the riff (`REST_GRACE`);
+     the plan is made 0.1 s after the last event instead of 0.3 s. So to go on past a bar line, play
+     on it, or press SUB PAD on it; to end, stop.
+   - The loop starts on that bar line after the fact: what it missed by then (up to ~0.1 s) plays at
+     once, a little late, the first time only.
+   - The METER hint works as in ONCE. Test controls: ONCE on the same input hears no rests (3/4, then
+     the silent bar); without the rest on the bar line a 2-bar riff ends after bar 1.
 6. **Recording over a running beat is free of its meter, only aligned.** The point of tracks is one
    track in 4/4 and one in 3/4. A new track is recognized with the same three record modes as the
    first loop (TWICE, ONCE, RESTS), with its own length and meter, and starts aligned to the running beat.

@@ -42,6 +42,7 @@ void host_clear(void) { V->cmd_clear = 1 + V->track; }
 void host_clear_track(int k) { V->cmd_clear = 1 + k; }
 void host_clear_all(void) { V->cmd_clear = CLEAR_ALL; }
 void host_forget(void) { V->forget_asked++; }
+void host_rest(int t) { V->rest_t = t; V->rest_asked++; }
 void host_track(int k) { V->want_track = k; }
 void host_mute(int bits) { V->muted = bits; }
 int host_track_n(int k) { return V->tracks[k].n; }
@@ -119,6 +120,9 @@ class CVamp:
 
     def delete(self, now, pitch):           # DEL + pad: the notes of that key leave the selected track
         return lib.vamp_delete_key(5, pitch)
+
+    def rest(self, now):                    # SUB PAD in RESTS: from the panel task
+        lib.host_rest(tk(now))
 
     def forget(self, now):                  # START/END
         lib.host_forget()

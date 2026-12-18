@@ -27,7 +27,10 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
 4. ~~**CHANGE LENGTH**~~ Built 2026-12-18, PC tests (`test_edit.py`, 6 cases) and preview: menu item
    LENGTH, the wheel sets 1–16 parts. Longer repeats the chain from its start (my choice; empty new
    parts would be the alternative). Device: the menu with five rows over the knob row.
-5. **Third record mode: SUB PAD rests** (working name), besides TWICE and ONCE.
+5. ~~**Third record mode: SUB PAD rests**~~ Built 2026-12-18, PC tests (`test_rests.py`, 5 cases and
+   3 controls), shown as ONCE + RESTS. The riff ends at the first bar line with nothing on it; the
+   loop starts there without a silent bar (its first notes up to ~0.1 s late, once). Device: SUB PAD
+   reaches Vamp on both pages; how the late first notes feel.
 6. **Recording over a running beat**: free of its meter, only aligned; a new track uses the same
    three record modes. Replaces "PLAY INTO IT".
 

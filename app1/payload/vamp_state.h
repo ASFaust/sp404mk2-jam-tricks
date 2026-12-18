@@ -24,6 +24,8 @@
 #define MAX_HELD 16
 #define TRACKS 5                        /* SHIFT + BANK A..E */
 #define PLAIN 0xFF                      /* `note` of an ordinary pad; else chromatic note byte, 7 bits */
+#define PAD_REST 0xFE                   /* `pad` of a rest (SUB PAD in RESTS): heard for the timing, never played */
+enum { MODE_TWICE, MODE_ONCE, MODE_RESTS, MODES };      /* record modes (once, want_once) */
 #define UNDO_BYTES (48 * 1024)          /* vamp_undo.c's journal */
 #define TAKE_ANY 0x7FFFFFFF             /* take_cycle: the open take takes every note */
 enum { EDIT_MOVE = 1, EDIT_DELETE, EDIT_DUPLICATE, EDIT_REVERSE, EDIT_LENGTH };  /* sequence edit, on a part;
@@ -79,12 +81,15 @@ struct vamp {
     uint8_t forget_done;
     volatile uint8_t del_asked, del_pad, del_note;  /* DEL + pad on Vamp's page (one at a time) */
     uint8_t del_done;
+    volatile uint8_t rest_asked;        /* SUB PAD in RESTS while listening, at rest_t */
+    uint8_t rest_done;
+    volatile int32_t rest_t;
     volatile uint8_t double_asked, rec_asked, undo_asked;  /* presses so far, written by the panel task */
     uint8_t double_done, rec_done, undo_done;       /* and how many of them are dealt with */
 
     /* settings; kept when the loop is cleared. want_*: from the knobs, the others in use */
     volatile uint8_t want_once, want_meter, want_quant, chords;
-    uint8_t once, meter;                /* once 0/1; meter 0 = AUTO, 3, 4 */
+    uint8_t once, meter;                /* once: MODE_*; meter 0 = AUTO, 3, 4 */
     volatile uint8_t want_swing;        /* CTRL 1 on a track with notes: 50 (straight) .. 75 % */
     volatile uint8_t want_grid;         /* CTRL 2: GRID_AUTO or one of Roland's quantize grids */
     /* want_quant, want_swing and want_grid are the selected track's; the engine keeps them in

@@ -236,7 +236,8 @@ def scenes():
     """The screens of the sequence edit mode, the knobs and the tracks"""
     step, n = 0.25, 8
     a = [48, 51, 55, 51, 53, 51, 55, 58]
-    s = ["t 0.5", "draw listening"] + riff(1, a, step) + riff(1 + n * step, a, step)
+    s = ["t 0.5", "draw listening", "key 64", "key 64", "t 0.55", "draw wheel:_RESTS", "key 63", "key 63"]
+    s += riff(1, a, step) + riff(1 + n * step, a, step)
     length = n * step
     t = 1 + 3 * length
     s += [f"t {t:.3f}", "draw a_loop", "chrom chromatic:_1_part"]

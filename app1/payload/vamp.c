@@ -231,6 +231,13 @@ static const char *command(int key, char *buf)
     switch (key) {
     case KEY_DEL:
         return "";
+    case KEY_SUB_PAD:                   /* RESTS, while listening: a beat with nothing on it */
+        if (V->looping || V->want_once != MODE_RESTS || !V->recording)
+            return 0;
+        V->rest_t = V->clock;
+        __asm__ volatile("" ::: "memory");
+        V->rest_asked++;
+        return "";
     case KEY_START_END:
         V->forget_asked++;
         return "VAMP: LISTENER RESET";
@@ -456,13 +463,14 @@ static void draw_listening(cpage_ctx *ctx)
     int32_t now = V->clock;
     int n = V->heard_n, beats = V->plan.beats, meter = V->plan.meter;
     int32_t length = V->plan.length;
-    if (V->want_once && n && beats > 0 && V->plan_for == V->plan_asked) {
+    if (V->want_once == MODE_ONCE && n && beats > 0 && V->plan_for == V->plan_asked) {
         int32_t beat = length / beats, left = V->heard[0].t + length + beat * meter - now;
         p = put(p, "IN ");
         p = put_int(p, left > 0 ? (uint32_t)(left / (beat + 1) + 1) : 0);
         *p = 0;
     } else {
-        p = put(p, !V->recording ? "REC OFF" : V->want_once ? "PLAY IT ONCE" : "PLAY IT TWICE");
+        p = put(p, !V->recording ? "REC OFF" : V->want_once == MODE_RESTS ? "ONCE + RESTS"
+                   : V->want_once ? "PLAY IT ONCE" : "PLAY IT TWICE");
         *p = 0;
     }
     gfx_font(ctx, FONT_BB1);
@@ -470,7 +478,7 @@ static void draw_listening(cpage_ctx *ctx)
     for (int i = 0; i < n && i < MAX_HIST; i++) {
         int32_t ago = (now - V->heard[i].t) / HIT_STEP;
         if (ago >= 0 && ago < GFX_W)
-            gfx_fill(ctx, GFX_W - 1 - ago, 49, GFX_W - 1 - ago, 55);
+            gfx_fill(ctx, GFX_W - 1 - ago, V->heard[i].pad == PAD_REST ? 54 : 49, GFX_W - 1 - ago, 55);
     }
 }
 
@@ -873,7 +881,8 @@ static void wheel(int dir)
         edit_wheel(dir);
         return;
     }
-    V->want_once = dir > 0;             /* TWICE <-> ONCE */
+    int m = V->want_once + (dir > 0 ? 1 : dir < 0 ? -1 : 0);   /* TWICE, ONCE, RESTS */
+    V->want_once = (uint8_t)(m < 0 ? 0 : m >= MODES ? MODES - 1 : m);
     cpage_redraw();
 }
 
