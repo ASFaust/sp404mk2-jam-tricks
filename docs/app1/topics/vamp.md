@@ -196,6 +196,7 @@ Gaps, with proposals:
   wheel stay Roland's (fine scroll, root, voice mode). **CTRL 1 scrolls the keys**, absolute over
   `Param_GetRange(0xC0)` (the offset's range: semitones, or scale steps with scale-pads), with a 2-step
   jitter guard; CTRL 2 and 3 do nothing. The effects keep the knobs while an effect display is open.
+- **SHIFT + BANK on the chromatic page** selects and mutes tracks as on Vamp's page (`vamp_chrom_key`).
 
 ### Track B over a running beat: why a 3-beat arp over 4/4 rarely loops (2026-12-18, PC)
 

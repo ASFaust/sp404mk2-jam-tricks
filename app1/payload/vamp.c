@@ -365,11 +365,18 @@ static void bend_tick(void)                     /* every 10 ms, vamp_panel_tick 
                         : (V->bend < -BEND_STEP ? V->bend + BEND_STEP : 0));
 }
 
+static const char *track_key(int k);
+
 /* From hook_chrom_on_key (chrom.c); 1 = the key was for us */
 int vamp_chrom_key(int key)
 {
     if (!vamp_on || !vamp_ready)
         return 0;
+    if (key >= KEY_BANK_A && key <= KEY_BANK_E && Key_IsHeld(KEY_SHIFT) && !Key_IsHeld(KEY_DEL)
+            && chrom_page_ours()) {     /* SHIFT + BANK: a track, as on Vamp's page */
+        show(track_key(key - KEY_BANK_A), 0);
+        return 1;
+    }
     if ((key == KEY_WHEEL_UP || key == KEY_WHEEL_DOWN) && chrom_page_ours() && !Key_IsHeld(KEY_SHIFT)
             && !Key_IsHeld(KEY_REMAIN) && !Key_IsHeld(KEY_ROLL)) {       /* SHIFT, ROLL, REMAIN: Roland's */
         V->bend_at = V->clock;

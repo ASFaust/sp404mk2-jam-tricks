@@ -88,10 +88,13 @@ Where it stands (2026-12-18):
 
 ## Later
 
-- Tracks on the chromatic page. SINGLE with drums (after track B recording).
+- ~~Tracks on the chromatic page~~ Built 2026-12-18 (build only): SHIFT + BANK selects / mutes there too,
+  with the same pop-ups (Roland's SHIFT + BANK there is lost while Vamp runs, as on Vamp's page).
+- SINGLE with drums (after track B recording).
 - Not wanted now: redo; Vamp borrowing the whole 7.25 MB.
-- Review finding 6 from 2026-12-18: an edit and an undo in the same engine tick run in a fixed
-  order (edit first).
+- ~~Review finding 6~~ (an edit and an undo in the same engine tick run edit first): closed 2026-12-18,
+  not worth a fix. They come from two presses in the panel task, and the engine looks every ~1.3 ms,
+  so both in one tick would need two presses closer together than a hand makes them.
 
 ## Waiting for the device
 
