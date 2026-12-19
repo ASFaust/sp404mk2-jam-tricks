@@ -85,8 +85,15 @@ Where it stands (2026-12-18):
      8 KB slots in AUDIO_RAM, LRU, key = pad, rate, ratio, channels, hashes of the pad record and the
      first source samples; `vari4-stretch` sets `tcache_on` and `audio_ram`. **Device test next:** CPU
      meter with 8+ chromatic Plus notes (first time, again), same sound, skip-back with 4.5 MB.
-- Open: the voice object offsets used for the key are from sample-loop.md and not checked in this
-  release's code yet.
+- **Emulator check (2026-12-19, `app1/emu/probe_tcache.py`):** a recorded tone on pad 2, VARI Plus.
+  The arena is set up on the first Plus note (383 slots); each note takes one slot, repeats hit it
+  (same slot, `used` moves on, no new slot), a new PITCH gets its own slot (16 splices at +3), and
+  the key's pad reads 1 for pad 2, so the voice offset (`0x14274`) is right. The replayed +3 note equals
+  the live one sample for sample up to the release (`cmp_notes.py`). Still open: in two earlier runs
+  a first play stopped recording its list after ~0.3 s (end_at 14336 / 12288 of a 1.5 s note) and a
+  replay didn't extend it; the run with the state poller recorded whole notes. A mid-note ring reset
+  would do it (re-init with an empty ring: `list_for` gives NULL). Harmless (the note goes on live,
+  just uncached); worth a reset counter if it shows on the device. CPU saving: device only.
 
 ## Now: Vamp, round 4 (2026-12-18, the user)
 
