@@ -167,7 +167,7 @@ static const uint8_t BEATS[] = {2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 28, 32,
 
 static int count_beats(float length, const float *pos, int n)
 {
-    static const uint8_t PARTS[4] = {1, 2, 4, 3};
+    static const uint8_t PER_BEAT[4] = {1, 2, 4, 3};
     static const float EXTRA[4] = {0, 0.789f, 2.326f, 1.981f};
     int best = 4;
     float best_cost = 1e9f, weight = evidence(n);
@@ -177,7 +177,7 @@ static int count_beats(float length, const float *pos, int n)
         if (bpm < 55 || bpm > 200)
             continue;
         for (int q = 0; q < 4; q++) {
-            float step = beat / (float)PARTS[q];
+            float step = beat / (float)PER_BEAT[q];
             for (int k = -3; k < 4; k++) {
                 float err = 0;
                 for (int i = 0; i < n; i++) {
@@ -314,7 +314,7 @@ static int find(int count)
 /* Returns 1 when done; until then it must be called again with the same notes. */
 static int guess(const float *heard, int count, int hint, float released, float fixed, struct vsearch *srch)
 {
-    static const uint8_t PARTS[4] = {1, 2, 4, 3};
+    static const uint8_t PER_BEAT[4] = {1, 2, 4, 3};
     static const float EXTRA[4] = {0, 0.839f, 2.148f, 1.656f};
     const float pi2 = 6.2831853f;
     float pos[MAX_HIST], gaps[MAX_HIST];
@@ -346,7 +346,7 @@ static int guess(const float *heard, int count, int hint, float released, float 
         }
         float tempo = 1.276f * absf(log_2(60 / beat / 81.153f)), fit = 1e9f, shift = 0;
         for (int q = 0; q < 4; q++) {
-            float step = beat / (float)PARTS[q], w = pi2 / step, si = 0, co = 0, err = 0;
+            float step = beat / (float)PER_BEAT[q], w = pi2 / step, si = 0, co = 0, err = 0;
             for (int i = 0; i < n; i++) {
                 si += vamp_sin(w * pos[i]);
                 co += vamp_sin(w * pos[i] + pi2 / 4);

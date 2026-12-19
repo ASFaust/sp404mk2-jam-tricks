@@ -17,7 +17,7 @@
 
 #define TK_PER_S 24000                  /* time unit: Roland's sequencer clock, 32 per 64 audio frames */
 #define TK(s) ((int32_t)((s) * TK_PER_S + 0.5f))
-#define MAX_CELLS 16
+#define MAX_BARS 16
 #define MAX_NOTES 448                   /* in the whole loop */
 #define MAX_HIST 128                    /* played before the loop starts */
 #define MAX_OFFS 48
@@ -39,21 +39,21 @@ struct vnote {                          /* a note of the loop */
     int32_t done;                       /* last pass in which it was played (or left to the player) */
     int32_t by;                         /* last pass in which the player played it */
     uint8_t pad, note, vel;
-    uint8_t cell : 5, finer : 2;        /* finer: this many times the riff's grid */
+    uint8_t bar : 5, finer : 2;        /* finer: this many times the riff's grid */
 };
 
-/* A track: its chain of parts and their notes. While looping every track has at least one part;
+/* A track: its chain of bars and their notes. While looping every track has at least one bar;
    one without notes is empty and takes what is played into it. */
 struct vtrack {
-    volatile int32_t cells;             /* parts in the chain */
-    int32_t length, beats, parts, t0;   /* its own: a part's length (beats x the tempo), its beats, steps
+    volatile int32_t bars;              /* bars in the chain (a bar: one letter) */
+    int32_t length, beats, per_beat, t0;   /* its own: a bar's length in its meter (beats x the tempo), its beats, steps
                                            per beat; t0: a beat 1 of it, on a beat of the others */
-    int32_t n, first;                   /* notes; the pass in which part 0 plays */
+    int32_t n, first;                   /* notes; the pass in which bar 0 plays */
     int32_t usual, tol;                 /* usual and smallest spacing of its steps (take_over) */
     uint8_t quant, swing, grid;         /* its own: QUANT 0..100 %, SWING 50..75 %, GRID (GRID_*) */
     volatile uint8_t full;
-    uint8_t letters[MAX_CELLS];         /* 0 = A */
-    uint8_t lbeats[MAX_CELLS];          /* by letter: its bars' beats (LENGTH); 0 = `beats` */
+    uint8_t letters[MAX_BARS];         /* 0 = A */
+    uint8_t lbeats[MAX_BARS];          /* by letter: its bars' beats (LENGTH); 0 = `beats` */
     struct vnote notes[MAX_NOTES];
 };
 
@@ -143,10 +143,10 @@ struct vamp {
     struct vheard copy[MAX_HIST];       /* vamp_find_poll's working copy */
 
     /* sequence edit: the panel task asks (one at a time), SMPL_TASK does it (vamp_edit) */
-    volatile uint8_t edit_asked, edit_op, edit_cell;
+    volatile uint8_t edit_asked, edit_op, edit_bar;
     volatile int8_t edit_dir;           /* MOVE, PHASE: -1 left, 1 right; LENGTH: the new number of beats */
     uint8_t edit_done;
-    uint8_t sel_on, sel, menu, item;    /* the panel task's: a part selected; its menu, moving it, LENGTH */
+    uint8_t sel_on, sel, menu, item;    /* the panel task's: a bar selected; its menu, moving it, LENGTH */
     uint8_t want_beats;                 /* the panel task's: LENGTH being chosen */
     uint8_t wheel_keys;                 /* the wheel came as keys 0x3F/0x40: ignore it as an encoder */
     uint8_t shift_lit;                  /* the panel's: BANK lights show the tracks (SHIFT held) */
@@ -168,7 +168,7 @@ struct vamp {
 
 #define T (&V->tracks[V->track])        /* the selected track */
 #define CLEAR_ALL 0x80                  /* cmd_clear: every track and the tempo */
-/* GRID: AUTO is the riff's own grid (the parts the recognizer found, finer per note); the others are
+/* GRID: AUTO is the riff's own grid (the steps per beat the recognizer found, finer per note); the others are
    the grids of Roland's pattern quantize (QTIZE RESO), named as Roland shows them: 8.3 = 8th triplets */
 enum { GRID_AUTO, GRID_4, GRID_4T, GRID_8, GRID_8T, GRID_16, GRID_16T, GRID_32, GRIDS };
 
@@ -181,7 +181,7 @@ extern struct vamp vamp_state;
 _Static_assert(sizeof(struct vamp) <= VAMP_LOOP_RAM_SIZE, "struct vamp doesn't fit VAMP_LOOP_RAM");
 #endif
 
-/* The selected track listens for its riff: before the first loop, and on an empty track of one part
+/* The selected track listens for its riff: before the first loop, and on an empty track of one bar
    while others loop (it gets its own length, on the running beat). */
 /* The loop's time: the clock, or where it stopped while paused */
 static inline int32_t vamp_loop_now(void)
@@ -190,7 +190,7 @@ static inline int32_t vamp_loop_now(void)
 }
 static inline int vamp_listening(void)
 {
-    return !V->looping || (T->n == 0 && T->cells == 1);
+    return !V->looping || (T->n == 0 && T->bars == 1);
 }
 /* The tempo a riff must keep: V->beat while another track has notes, else 0 (it sets the tempo) */
 static inline int32_t vamp_fixed_beat(void)
@@ -212,12 +212,12 @@ int32_t vamp_starts_in(int32_t now);    /* ONCE: time until the planned loop sta
 int vamp_pass(int32_t now);             /* the selected track's pass number, also for the display */
 int32_t vamp_snap(int32_t raw, int finer);      /* where a note plays: QUANT and SWING */
 void vamp_resync(int32_t now);          /* after the notes changed: what is due now counts as played */
-int vamp_edit(int op, int cell, int dir, int32_t now);  /* sequence edit; 0: not possible */
+int vamp_edit(int op, int bar, int dir, int32_t now);  /* sequence edit; 0: not possible */
 int vamp_bar_now(int k, int32_t t, int32_t *into);     /* track k's bar at t (and how far into it) */
-int32_t vamp_bar_len(int k, int cell);  /* its length (ticks) */
-int32_t vamp_bars_before(int k, int cell);
-int vamp_bar_beats(int k, int cell);
-void vamp_track_empty(int k);           /* track k: one part, no notes */
+int32_t vamp_bar_len(int k, int bar);  /* its length (ticks) */
+int32_t vamp_bars_before(int k, int bar);
+int vamp_bar_beats(int k, int bar);
+void vamp_track_empty(int k);           /* track k: one bar, no notes */
 /* vamp_undo.c; SMPL_TASK */
 void vamp_undo_clear(void);
 void vamp_undo_save(void);              /* before an edit */

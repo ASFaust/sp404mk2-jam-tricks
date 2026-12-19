@@ -22,11 +22,11 @@ The user's list from 2026-12-18 ([vamp.md](topics/vamp.md), "Next, round 2", has
    user). Lost on purpose: METER correcting a loop that is still the bare riff (CTRL 1 is SWING
    once a track has notes). Device: knob pick-up after a track change.
 3. ~~**Bar counter on the chromatic page**~~ Built 2026-12-18, PC preview: the page's title becomes
-   `VAMP A  2/4` (track, part playing / parts). Device: the counter moves with the loop (the page's
+   `VAMP A  2/4` (track, bar playing / bars). Device: the counter moves with the loop (the page's
    tick), nothing of Roland's sits under the title, the effect display still covers it.
 4. ~~**CHANGE LENGTH**~~ Built 2026-12-18, PC tests (`test_edit.py`, 6 cases) and preview: menu item
-   LENGTH, the wheel sets 1–16 parts. Longer repeats the chain from its start (my choice; empty new
-   parts would be the alternative). Device: the menu with five rows over the knob row.
+   LENGTH, the wheel set 1–16 bars (the number of bars). Replaced 2026-12-19 by LENGTH as a bar's
+   beats (round 6, item 12).
 5. ~~**Third record mode: SUB PAD rests**~~ Built 2026-12-18, PC tests (`test_rests.py`, 5 cases and
    3 controls), shown as ONCE + RESTS. The riff ends at the first bar line with nothing on it; the
    loop starts there without a silent bar (its first notes up to ~0.1 s late, once). Device: SUB PAD

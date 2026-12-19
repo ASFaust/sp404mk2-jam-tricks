@@ -71,7 +71,7 @@ the last column.
 | Effect buttons | Effect off: turns it on and opens its page. On: opens its page. On its page: turns it off | yes | |
 | SHIFT + 4, EXIT | Into chromatic and back to Vamp, without the save question | yes | |
 | SHIFT + BANK | Select track (replaces BANK VOLUME in Vamp); on the selected one: mute. Built, see "Tracks" | yes | |
-| VALUE wheel, VALUE press | Sequence edit: select a part, its menu (built, see "Sequence edit") | yes | |
+| VALUE wheel, VALUE press | Sequence edit: select a bar, its menu (built, see "Sequence edit") | yes | |
 | SHIFT + VALUE wheel | Loop one beat longer / shorter | not in the first version | |
 | Screen | The chain (A A B B) of the selected track | yes | last line |
 
@@ -132,7 +132,7 @@ REC off on an empty track is only tested on the PC.
 - REC SETTING switches SINGLE / CHORD (pop-up). SINGLE replaces only chromatic notes of the same
   sample; ordinary pads always join.
 - **Screen**, after the user's feedback: no bank and no button hints. On top the three settings in the
-  order of the knobs, below them the parts as large letters, the one that plays underlined, a line for the
+  order of the knobs, below them the bars as large letters, the one that plays underlined, a line for the
   position, small the BPM, and REC OFF only when it's off. While listening it shows PLAY IT ONCE / TWICE and
   a tick for every hit it heard in the last 8 s; in ONCE then the beats until the loop starts (IN 3).
   `tools/spfont.py` reads Roland's fonts from the firmware, for true previews on the PC.
@@ -177,7 +177,7 @@ Gaps, with proposals:
 - **DEL with several tracks:** clears the selected one; SHIFT + DEL all of them and the tempo. Undo
   brings a cleared loop back, so DEL needs no question and can be pressed often.
 - **Saving:** the prompt waits for a slot (pad), the loop plays on.
-- **Letters:** tracks and parts of the chain would both be A, B, C. Parts could be lower case.
+- **Letters:** tracks and bars of the chain would both be A, B, C. Bars could be lower case.
 
 ## Round 3 (from the user, 2026-12-18, after the first device test of round 2)
 
@@ -269,15 +269,15 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    | CTRL 1 | hint: AUTO, 4/4, 3/4 | swing (per track) |
    | CTRL 2 | quantize grid | quantize grid |
    | CTRL 3 | quantize strength | quantize strength |
-   | VALUE wheel | record mode: TWICE, ONCE, ONCE + SUB PAD rests (working name) | select a part (sequence edit) |
+   | VALUE wheel | record mode: TWICE, ONCE, ONCE + SUB PAD rests (working name) | select a bar (sequence edit) |
 
    No SHIFT page for knobs any more. The grid offers what Roland offers where it quantizes (REC
    SETTING's quantize list, to be read in the firmware): 8ths, 16ths, 8th triplets, ... Grid and
    strength are stored per track too.
 3. **A bar counter in chromatic mode:** current bar / total bars (1/4, 2/4, 3/4, 4/4), to see whether
    what you want to play fits or needs COPY first. **Built** (PC preview): while Vamp runs, the
-   chromatic page's title "CHROMATIC MODE" becomes `VAMP A  2/4`: the selected track, the part playing
-   and the parts in its chain (a "bar" is one part, the unit COPY doubles). Before there is a loop it
+   chromatic page's title "CHROMATIC MODE" becomes `VAMP A  2/4`: the selected track, the bar playing
+   and the bars in its chain. Before there is a loop it
    reads `VAMP`. Hooks on the chromatic page's vtable: slots `0xC8` draw (XPage's empty one), `0xCC`
    update (`0x80111F98`, which draws the pad cells, the title at y 2 in font 15 and BANK PAD) and
    `0xD0` tick (`0x80111A90`); after Roland's draw and update the title is drawn again, after his tick
@@ -308,9 +308,9 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    first loop (TWICE, ONCE, RESTS), with its own length and meter, and starts aligned to the running beat.
    This replaces the "PLAY INTO IT" proposal below. **Built** (PC tests `test_meters.py`, `test_tracks.py`):
    - The tempo is shared (`V->beat`, ticks per beat), the rest is each track's own: `length` (beats x
-     the tempo), `beats`, `parts` (steps per beat) and `t0`, in `struct vtrack`. Pass numbers, due
+     the tempo), `beats`, `per_beat` (steps per beat) and `t0`, in `struct vtrack`. Pass numbers, due
      times and playback are per track, so a 3-beat track and a 4-beat track run side by side.
-   - An empty track of one part listens (`vamp_listening()`): the listening screen, the record mode on
+   - An empty track of one bar listens (`vamp_listening()`): the listening screen, the record mode on
      the wheel, METER on CTRL 1. TWICE: the recognizer finds the riff freely, then its length is
      rounded to whole beats of the tempo. ONCE and RESTS: the guess tries only the running beat.
    - It starts on a beat of the running loop (`on_beat`, from `V->anchor`, a beat 1 of the first loop):
@@ -320,10 +320,10 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
      correction of a riff played ONCE) may change it; after that it is fixed.
    - Undo of a track's take-over: the track listens again, the others play on. Switching to an empty
      track, or clearing the selected one, makes the listener start afresh.
-   - x2 on an empty track still makes a chain of two empty parts on the selected track's grid, played
-     into as before (it doesn't listen, having more than one part).
+   - x2 on an empty track still makes a chain of two empty bars on the selected track's grid, played
+     into as before (it doesn't listen, having more than one bar).
    - On the chromatic page a listening track reads `VAMP B`.
-   - Not done: the page doesn't show a track's meter (the parts show only its letters).
+   - Not done: the page doesn't show a track's meter (the bars show only its letters).
 
 After that, outside Vamp's controls: the Plus note cache ([time-stretch.md](time-stretch.md), "Note cache and
 Plus light"), using the 3 MB of audio RAM; later all 7.25 MB inside Vamp.
@@ -342,8 +342,8 @@ Plus light"), using the 3 MB of audio RAM; later all 7.25 MB inside Vamp.
   usual on a still page.
 - ~~**The sample mode row must work in Vamp**~~: BPM SYNC, GATE, LOOP, REVERSE, ROLL. Built (2026-12-18) from the
   decompiler, not tested on the device: see "The sample mode row" below.
-- ~~**Sequence edit mode**~~: the VALUE wheel selects a part of the chain (an inverted box around its letter); pressing
-  it opens a small menu, chosen with the wheel and a second press: MOVE, DELETE, DUPLICATE, REVERSE. The part that
+- ~~**Sequence edit mode**~~: the VALUE wheel selects a bar of the chain (an inverted box around its letter); pressing
+  it opens a small menu, chosen with the wheel and a second press: MOVE, DELETE, DUPLICATE, REVERSE. The bar that
   plays then needs another mark than the underline, e.g. a small dot above its letter. Built (2026-12-18) as
   described, tested on the PC only: see "Sequence edit" below.
 - ~~**Swing**~~ on SHIFT + CTRL 1 (the second page of knobs). Built (2026-12-18), tested on the PC only, see "Swing" below.
@@ -357,13 +357,13 @@ Five tracks, A-E (UX question 8). Everything below that the doc left open is a *
 
 - **SHIFT + BANK A-E** selects a track (pop-up TRACK B). SHIFT + BANK of the selected track mutes or unmutes it
   (TRACK MUTED / TRACK ON); a muted track keeps its place in time and takes what is played into it.
-- **The open case: an empty track while a tempo exists.** Proposal: it is already a loop of one part on the grid of
+- **The open case: an empty track while a tempo exists.** Proposal: it is already a loop of one bar on the grid of
   the first loop, and what is played goes in at once, as over any loop (rule 2). Nothing is guessed: no recognition,
-  ONCE and METER don't apply. For a longer track, x2 first (an empty part doubles too), or play and x2 later. The
+  ONCE and METER don't apply. For a longer track, x2 first (an empty bar doubles too), or play and x2 later. The
   screen says PLAY INTO IT. **Replaced 2026-12-18** (round 2, item 6): an empty track listens with the record
   modes and gets its own meter on the running tempo.
-- All tracks share the tempo; since round 2, item 6, each has its own part length, meter and grid, and its own
-  chain, so x2 and the sequence edit work on the selected track (1 to 16 parts each).
+- All tracks share the tempo; since round 2, item 6, each has its own bar length, meter and grid, and its own
+  chain, so x2 and the sequence edit work on the selected track (1 to 16 bars each).
 - **DEL is held, not pressed** (2026-12-18, round 2): **DEL + BANK** clears that track (an empty one: pop-up
   TRACK x IS EMPTY). If no other track has notes, Vamp is back where it began (the user's rule, 2026-12-18):
   no loop and no tempo, so the next riff sets its own instead of being played into the old one (test_meters.py).
@@ -388,18 +388,18 @@ Five tracks, A-E (UX question 8). Everything below that the doc left open is a *
 
 On Vamp's page, with a loop. Pictures of these screens: `app1/proto/vamp/preview.py` (below).
 
-- **VALUE wheel** (keys `0x3F`/`0x40`): the first turn, or a press, selects the part that plays (inverted box). Further
-  turns select another one. While a part is selected, the one that plays has a dot above its letter instead of the
+- **VALUE wheel** (keys `0x3F`/`0x40`): the first turn, or a press, selects the bar that plays (inverted box). Further
+  turns select another one. While a bar is selected, the one that plays has a dot above its letter instead of the
   underline.
-Words (the user, 2026-12-19): a **bar** is one letter of the chain (the code's "cell" or "part"), a
+Words (the user, 2026-12-19): a **bar** is one letter of the chain (`bar` in the code; it was "cell" or "part" before 2026-12-19), a
 **beat** one beat in it; a bar's number of beats is its **meter**, which LENGTH sets.
 
 - **VALUE press**: the menu MOVE, DELETE, DUPLICATE, REVERSE, LENGTH, PHASE; the wheel picks, a press does it.
-  - MOVE: then each turn moves the part one place (`< MOVE >` at the bottom right); a press or EXIT ends it.
-  - DELETE: the part goes. The only part can't (pop-up THE ONLY PART: DEL).
-  - DUPLICATE: a copy right after it, which is then selected. Pop-up LOOP IS FULL at 16 parts or 448 notes.
+  - MOVE: then each turn moves the bar one place (`< MOVE >` at the bottom right); a press or EXIT ends it.
+  - DELETE: the bar goes. The only bar can't (pop-up THE ONLY BAR: DEL).
+  - DUPLICATE: a copy right after it, which is then selected. Pop-up LOOP IS FULL at 16 bars or 448 notes.
   - REVERSE: its notes mirrored on the grid: the last step becomes the first; the player's timing around each step
-    and notes between steps stay as they were. It gets a new letter unless it now equals another part.
+    and notes between steps stay as they were. It gets a new letter unless it now equals another bar.
   - LENGTH (2026-12-19, the user): the selected bar's beats, 1–16 (`<3 BEATS>` at the bottom right; the wheel
     starts at its beats now), a press does it, EXIT leaves it. Only that bar: if its letter is shared it gets a
     letter of its own, or that of a bar it now equals (same notes and the same beats). Shorter hides the notes past
@@ -412,10 +412,10 @@ Words (the user, 2026-12-19): a **bar** is one letter of the chain (the code's "
     (or earlier), round the bar: what passes its end comes in at its start. A press or EXIT ends it. The player's
     timing around each step stays, as in REVERSE. Named PHASE because ROLL is Roland's button.
 - **EXIT** steps back: the menu, moving, the selection, and only then out of Vamp.
-- The part that plays when an edit comes goes on playing, wherever it moved; if it was deleted, the next one
+- The bar that plays when an edit comes goes on playing, wherever it moved; if it was deleted, the next one
   goes on from there. Every edit is one step of undo.
 - Review fixes (2026-12-18, an independent read of the diff): after an edit or undo, a note just before or after its
-  own pass is judged in the pass that plays its part (it could play twice or be skipped); undo forgets what was heard
+  own pass is judged in the pass that plays its bar (it could play twice or be skipped); undo forgets what was heard
   since (a ONCE plan could replace the restored loop); a full loop no longer fills the undo journal with copies.
 - How: the panel task hands one edit at a time to SMPL_TASK (`edit_*` in `vamp_state.h`, `vamp_edit` in
   `vamp_engine.c`), which owns the loop. Wheel steps that come while one is still open are dropped.
@@ -426,7 +426,7 @@ Words (the user, 2026-12-19): a **bar** is one letter of the chain (the code's "
 
 **Previews.** `python3 app1/proto/vamp/preview.py out.png` compiles `vamp.c` itself with the loop's C code for
 the PC (32 bit, so Roland's addresses fit its import words; needs `gcc-multilib`), stubs Roland's functions, plays
-a scene to it (a riff twice, x2, a part over it, the edit menu, SWING, undo) and draws what the page draws with
+a scene to it (a riff twice, x2, a bar over it, the edit menu, SWING, undo) and draws what the page draws with
 the SP's own fonts (`spfont.py`, so the firmware and Pillow).
 
 ### The sample mode row
@@ -453,7 +453,7 @@ through `Note_Play` like a pattern, so their GATE, LOOP and REVERSE settings app
 ### Swing, grid and quantize (per track)
 
 Knobs since 2026-12-18 (round 2, the user's layout): on an empty track CTRL 1 is the hint (METER) and the VALUE
-wheel the record mode; on a track with notes CTRL 1 is SWING and the wheel selects a part. CTRL 2 is GRID and
+wheel the record mode; on a track with notes CTRL 1 is SWING and the wheel selects a bar. CTRL 2 is GRID and
 CTRL 3 QUANT on both. Changed again in round 4 (2026-12-18, the user): CTRL 2 is REC (SINGLE / CHORD,
 otherwise forgotten), and GRID moved to CTRL 1 of a second page, shown while SHIFT is held. SWING, GRID and QUANT belong to the selected track: selecting
 another track loads its values onto the screen (knobs are pots, so a knob takes over again when moved).
@@ -510,7 +510,7 @@ Proposals are starting points, not decisions.
 The loop starts by itself once a repetition is detected. Nothing has to be pressed in time.
 
 The known limit: after A A, nobody can tell whether the player means "A" or the first half of
-"A A A B". Take over then loops A. For a part B, press ×2 and play it in the second half.
+"A A A B". Take over then loops A. For a bar B, press ×2 and play it in the second half.
 
 Proposal for the moment of take over, when the player is usually still playing the riff: for
 notes that are in both, whichever comes first sounds and the other is dropped. So nothing
@@ -579,7 +579,7 @@ variations come from four recordings by one player that also guided the design, 
 optimistic. Beat 1 is found in 80-90%; it fails when the riff starts after noodling.
 
 **A minimum loop length doesn't solve A A B.** From 0.9 s to 3 s, right answers drop from 80% to 55%
-(short riffs get lost), and the recorded A A A A B B B B still loops a part.
+(short riffs get lost), and the recorded A A A A B B B B still loops a bar.
 
 **So take over early and make the loop longer afterwards.** The player does that with ×2, below.
 Doing it automatically also worked (`Recognizer.grow` and the shelved "evolve") but isn't used.

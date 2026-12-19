@@ -14,10 +14,10 @@
 
 struct vsnap {
     uint32_t size;                      /* of the whole entry, trailer included */
-    int32_t cells, n, length, beats, parts, t0, first, usual, tol;
+    int32_t bars, n, length, beats, per_beat, t0, first, usual, tol;
     uint8_t bare, track, joined, unused;      /* joined: undo the entry before it too (SHIFT + DEL) */
-    uint8_t letters[MAX_CELLS];
-    uint8_t lbeats[MAX_CELLS];
+    uint8_t letters[MAX_BARS];
+    uint8_t lbeats[MAX_BARS];
 };
 
 static void ring_put(uint32_t at, const void *src, uint32_t len)
@@ -60,11 +60,11 @@ void vamp_undo_save(void)
     struct vsnap h;
     uint32_t notes = (uint32_t)T->n * sizeof(struct vnote);
     h.size = sizeof h + notes + 4;
-    h.cells = T->cells;
+    h.bars = T->bars;
     h.n = T->n;
     h.length = T->length;
     h.beats = T->beats;
-    h.parts = T->parts;
+    h.per_beat = T->per_beat;
     h.t0 = T->t0;
     h.first = T->first;
     h.usual = T->usual;
@@ -72,7 +72,7 @@ void vamp_undo_save(void)
     h.bare = V->bare;
     h.track = V->track;
     h.joined = h.unused = 0;
-    for (int i = 0; i < MAX_CELLS; i++)
+    for (int i = 0; i < MAX_BARS; i++)
         h.letters[i] = T->letters[i], h.lbeats[i] = T->lbeats[i];
     while (V->undo_n && V->undo_used + h.size > UNDO_BYTES)
         drop_oldest();
@@ -89,7 +89,7 @@ void vamp_undo_save(void)
 void vamp_undo_take(int32_t t)
 {
     int32_t cycle = vamp_pass(t) - T->first;
-    cycle = cycle >= 0 ? cycle / T->cells : -((-cycle + T->cells - 1) / T->cells);
+    cycle = cycle >= 0 ? cycle / T->bars : -((-cycle + T->bars - 1) / T->bars);
     if (V->take_open && (V->take_cycle == cycle || V->take_cycle == TAKE_ANY))
         return;
     vamp_undo_save();
@@ -124,9 +124,9 @@ static int undo_one(int32_t now, int *joined)
     V->undo_n--;
     V->take_open = 0;
     V->held_n = 0;                      /* they point at notes that may be gone */
-    if (!h.cells) {                     /* before the take-over: listen afresh */
+    if (!h.bars) {                     /* before the take-over: listen afresh */
         for (int k = 0; k < TRACKS; k++)
-            V->tracks[k].cells = V->tracks[k].n = 0;
+            V->tracks[k].bars = V->tracks[k].n = 0;
         V->looping = 0;
         V->track = V->want_track = h.track;
         V->heard_n = 0;
@@ -149,18 +149,18 @@ static int undo_one(int32_t now, int *joined)
     T->n = h.n;
     T->length = h.length;
     T->beats = h.beats;
-    T->parts = h.parts;
+    T->per_beat = h.per_beat;
     T->t0 = h.t0;
     T->first = h.first;
     T->usual = h.usual;
     T->tol = h.tol;
     V->bare = h.bare;
-    for (int i = 0; i < MAX_CELLS; i++)
+    for (int i = 0; i < MAX_BARS; i++)
         T->letters[i] = h.letters[i], T->lbeats[i] = h.lbeats[i];
     T->full = 0;
     V->lead = 0;
     V->along = LONG_AGO;
-    T->cells = h.cells;
+    T->bars = h.bars;
     for (int i = 0; i < T->n; i++)      /* QUANT or SWING may have changed since */
         T->notes[i].pos = vamp_snap(T->notes[i].raw, T->notes[i].finer);
     if (!V->looping) {                  /* all was cleared: the others come back empty, or with their own undo */

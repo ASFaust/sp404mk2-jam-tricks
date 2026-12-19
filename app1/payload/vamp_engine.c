@@ -42,7 +42,7 @@ void vamp_reset(int flush)
         }
     V->offs_n = V->held_n = 0;
     for (int k = 0; k < TRACKS; k++) {
-        V->tracks[k].cells = V->tracks[k].n = 0;
+        V->tracks[k].bars = V->tracks[k].n = 0;
         V->tracks[k].full = 0;
         V->tracks[k].quant = V->want_quant;     /* every track starts with what the knobs show */
         V->tracks[k].swing = V->want_swing;
@@ -86,39 +86,39 @@ void vamp_defaults(void)
 
 /* Bars of different lengths (LENGTH, the user 2026-12-19): a bar's beats are its letter's
    (lbeats, 0 = the track's own meter). Pass `first` plays bar 0 and starts at t0; the chain of
-   cells bars repeats every cycle. */
+   bars bars repeats every cycle. */
 static int32_t beat_of(const struct vtrack *tr)
 {
     return tr->length / (tr->beats > 0 ? tr->beats : 1);
 }
 
-static int beats_in(const struct vtrack *tr, int cell)
+static int beats_in(const struct vtrack *tr, int bar)
 {
-    int b = tr->lbeats[tr->letters[cell] & (MAX_CELLS - 1)];
+    int b = tr->lbeats[tr->letters[bar] & (MAX_BARS - 1)];
     return b ? b : tr->beats;
 }
 
-static int32_t bar_len(const struct vtrack *tr, int cell)
+static int32_t bar_len(const struct vtrack *tr, int bar)
 {
-    return beat_of(tr) * beats_in(tr, cell);
+    return beat_of(tr) * beats_in(tr, bar);
 }
 
-static int32_t bars_before(const struct vtrack *tr, int cell)
+static int32_t bars_before(const struct vtrack *tr, int bar)
 {
     int32_t t = 0;
-    for (int i = 0; i < cell; i++)
+    for (int i = 0; i < bar; i++)
         t += bar_len(tr, i);
     return t;
 }
 
-static int bars(const struct vtrack *tr)    /* none yet (listening): one in the track's meter */
+static int bar_count(const struct vtrack *tr)    /* none yet (listening): one in the track's meter */
 {
-    return tr->cells > 0 ? tr->cells : 1;
+    return tr->bars > 0 ? tr->bars : 1;
 }
 
 static int32_t cycle_of(const struct vtrack *tr)
 {
-    int32_t t = bars_before(tr, bars(tr));
+    int32_t t = bars_before(tr, bar_count(tr));
     return t > 0 ? t : 1;
 }
 
@@ -128,9 +128,9 @@ static int pass_of(const struct vtrack *tr, int32_t t)
     q -= d % cyc < 0;
     int32_t rem = d - q * cyc, acc = 0;
     int m = 0;
-    while (m < bars(tr) - 1 && acc + bar_len(tr, m) <= rem)
+    while (m < bar_count(tr) - 1 && acc + bar_len(tr, m) <= rem)
         acc += bar_len(tr, m++);
-    return tr->first + q * bars(tr) + m;
+    return tr->first + q * bar_count(tr) + m;
 }
 
 int vamp_pass(int32_t t)
@@ -138,20 +138,20 @@ int vamp_pass(int32_t t)
     return pass_of(T, t);
 }
 
-static int cell_in(const struct vtrack *tr, int c)
+static int bar_in(const struct vtrack *tr, int c)
 {
-    int n = tr->cells, r = (c - tr->first) % n;
+    int n = tr->bars, r = (c - tr->first) % n;
     return r < 0 ? r + n : r;
 }
 
-static int cell_of(int c)
+static int bar_of(int c)
 {
-    return cell_in(T, c);
+    return bar_in(T, c);
 }
 
 static int32_t bar_start(const struct vtrack *tr, int c)
 {
-    int n = bars(tr), r = c - tr->first, q = r / n;
+    int n = bar_count(tr), r = c - tr->first, q = r / n;
     q -= r % n < 0;
     return tr->t0 + q * cycle_of(tr) + bars_before(tr, r - q * n);
 }
@@ -161,7 +161,7 @@ static int32_t bar_start(const struct vtrack *tr, int c)
    downbeat); bars of the track's own meter or longer hide nothing. */
 static int hidden(const struct vtrack *tr, const struct vnote *n)
 {
-    int32_t len = bar_len(tr, n->cell);
+    int32_t len = bar_len(tr, n->bar);
     return len < tr->length && n->raw >= len - beat_of(tr) / 8;
 }
 
@@ -182,12 +182,12 @@ int vamp_bar_now(int k, int32_t t, int32_t *into)
     int c = pass_of(tr, t);
     if (into)
         *into = t - bar_start(tr, c);
-    return cell_in(tr, c);
+    return bar_in(tr, c);
 }
 
-int32_t vamp_bar_len(int k, int cell) { return bar_len(&V->tracks[k], cell); }
-int32_t vamp_bars_before(int k, int cell) { return bars_before(&V->tracks[k], cell); }
-int vamp_bar_beats(int k, int cell) { return beats_in(&V->tracks[k], cell); }
+int32_t vamp_bar_len(int k, int bar) { return bar_len(&V->tracks[k], bar); }
+int32_t vamp_bars_before(int k, int bar) { return bars_before(&V->tracks[k], bar); }
+int vamp_bar_beats(int k, int bar) { return beats_in(&V->tracks[k], bar); }
 
 static void note_remove(int i)
 {
@@ -213,14 +213,14 @@ static float root(float x)
 #endif
 }
 
-/* The steps per beat (T->parts) and where the grid lies (returned). fixed: the grid must lie here
+/* The steps per beat (T->per_beat) and where the grid lies (returned). fixed: the grid must lie here
    (a new track on the running beat); else it is found. */
 static int32_t find_grid(const struct vfound *f, int fixed, int32_t at)
 {
     const float pi2 = 6.2831853f;
     float beat = (float)T->length / (float)T->beats;
-    for (T->parts = 1; T->parts <= 4; T->parts++) {
-        float step = beat / (float)T->parts, s = 0, c = 0, sum = 0;
+    for (T->per_beat = 1; T->per_beat <= 4; T->per_beat++) {
+        float step = beat / (float)T->per_beat, s = 0, c = 0, sum = 0;
         for (int i = 0; i < f->n; i++) {
             float a = pi2 * (float)f->notes[i].pos / step;
             s += vamp_sin(a);
@@ -236,7 +236,7 @@ static int32_t find_grid(const struct vfound *f, int fixed, int32_t at)
         if (root(sum / (float)f->n) < limit)
             return fixed ? at : iround(shift);
     }
-    T->parts = 4;
+    T->per_beat = 4;
     return fixed ? at : 0;
 }
 
@@ -249,7 +249,7 @@ static float grid_step(int finer)
 {
     int g = T->grid < GRIDS ? T->grid : GRID_AUTO;
     if (g == GRID_AUTO)
-        return (float)T->length / (float)(T->beats * T->parts * finer);
+        return (float)T->length / (float)(T->beats * T->per_beat * finer);
     return (float)T->length * (float)grid_den[g] / (float)(T->beats * grid_num[g]);
 }
 
@@ -263,10 +263,10 @@ int32_t vamp_snap(int32_t pos, int finer)
     float x = (float)pos, lands = (float)iround(x / step) * step;     /* its grid step */
     int32_t at = iround(x + (float)T->quant * 0.01f * (lands - x));
     int g = T->grid;
-    int triplet = g == GRID_AUTO ? T->parts == 3 : g == GRID_4T || g == GRID_8T || g == GRID_16T;
+    int triplet = g == GRID_AUTO ? T->per_beat == 3 : g == GRID_4T || g == GRID_8T || g == GRID_16T;
     if (T->swing <= 50 || triplet)
         return at;
-    int sixteenths = g == GRID_AUTO ? T->parts == 4 : g >= GRID_16;
+    int sixteenths = g == GRID_AUTO ? T->per_beat == 4 : g >= GRID_16;
     float pair = (float)T->length / (float)(T->beats * (sixteenths ? 2 : 1));    /* two swing steps */
     float half = 2.0f * lands / pair;   /* in swing steps; between two (a finer grid): no swing */
     int k = iround(half);
@@ -335,7 +335,7 @@ static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_
         n->pad = f->notes[i].pad;
         n->note = f->notes[i].note;
         n->vel = f->notes[i].vel;
-        n->cell = 0;
+        n->bar = 0;
         n->by = LONG_AGO;
         n->done = due(c, n) < now - replay ? c : c - 1;         /* c: the player has just played it */
     }
@@ -359,9 +359,9 @@ static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_
     V->along = start == LONG_AGO ? now : LONG_AGO;      /* ONCE: nobody plays along, start in time */
     V->held_n = 0;
     T->letters[0] = 0;
-    for (int i = 0; i < MAX_CELLS; i++)
+    for (int i = 0; i < MAX_BARS; i++)
         T->lbeats[i] = 0;
-    T->cells = 1;
+    T->bars = 1;
     T->full = 0;
     if (!V->looping)                    /* the other tracks: empty, on the same grid */
         for (int k = 0; k < TRACKS; k++)
@@ -370,7 +370,7 @@ static void take_over(const struct vfound *f, int32_t now, int32_t start, int32_
     V->looping = 1;
 }
 
-/* An empty track of one part: it listens for a riff of its own (vamp_listening). Until then it has
+/* An empty track of one bar: it listens for a riff of its own (vamp_listening). Until then it has
    the selected track's timing, so that pass numbers work (x2 makes it a chain to play into). */
 void vamp_track_empty(int k)
 {
@@ -378,18 +378,18 @@ void vamp_track_empty(int k)
     if (k != V->track || !tr->length) {
         tr->length = T->length;
         tr->beats = T->beats;
-        tr->parts = T->parts;
+        tr->per_beat = T->per_beat;
         tr->t0 = T->t0;
     }
     tr->n = 0;
     tr->first = 0;
     tr->letters[0] = 0;
-    for (int i = 0; i < MAX_CELLS; i++)
+    for (int i = 0; i < MAX_BARS; i++)
         tr->lbeats[i] = 0;
     tr->full = 0;
     tr->usual = T->usual;
     tr->tol = T->tol;
-    tr->cells = 1;
+    tr->bars = 1;
 }
 
 /* --- playing --- */
@@ -404,12 +404,12 @@ static void play(int32_t now)
           continue;
       int c0 = pass_of(tr, now);
       for (int c = c0 - 1; c <= c0 + 1; c++) {
-        int cell = cell_in(tr, c);
-        int32_t start = bar_start(tr, c), len = bar_len(tr, cell);     /* once a pass, not a note */
+        int bar = bar_in(tr, c);
+        int32_t start = bar_start(tr, c), len = bar_len(tr, bar);     /* once a pass, not a note */
         int32_t cut = len < tr->length ? len - beat_of(tr) / 8 : 0x7FFFFFFF;  /* hidden() */
         for (int i = 0; i < tr->n; i++) {
             struct vnote *n = (struct vnote *)&tr->notes[i];
-            if (n->cell != cell || n->done >= c || n->raw >= cut)
+            if (n->bar != bar || n->done >= c || n->raw >= cut)
                 continue;
             int32_t late = now - (start + n->pos);
             if (late < wait)
@@ -432,11 +432,11 @@ static void play(int32_t now)
 
 /* --- playing over it --- */
 
-static int cell_notes(int cell, uint16_t *list)
+static int bar_notes(int bar, uint16_t *list)
 {
     int n = 0;
     for (int i = 0; i < T->n; i++)
-        if (T->notes[i].cell == cell)
+        if (T->notes[i].bar == bar)
             list[n++] = (uint16_t)i;
     return n;
 }
@@ -460,9 +460,9 @@ static int all_in(const uint16_t *a, const uint16_t *b, int n)
 static int same_as_other(int i)
 {
     uint16_t mine[MAX_NOTES], list[MAX_NOTES];
-    int n = cell_notes(i, mine), beats = beats_in(T, i);
-    for (int j = 0; j < T->cells; j++)
-        if (j != i && beats_in(T, j) == beats && cell_notes(j, list) == n && all_in(mine, list, n)
+    int n = bar_notes(i, mine), beats = beats_in(T, i);
+    for (int j = 0; j < T->bars; j++)
+        if (j != i && beats_in(T, j) == beats && bar_notes(j, list) == n && all_in(mine, list, n)
                 && all_in(list, mine, n)) {
             T->letters[i] = T->letters[j];
             return 1;
@@ -473,7 +473,7 @@ static int same_as_other(int i)
 static uint32_t letters_but(int i)
 {
     uint32_t rest = 0;
-    for (int j = 0; j < T->cells; j++)
+    for (int j = 0; j < T->bars; j++)
         if (j != i)
             rest |= 1u << T->letters[j];
     return rest;
@@ -492,7 +492,7 @@ static int free_letter(uint32_t rest)
 static void set_beats(int i, int beats)
 {
     uint32_t rest = letters_but(i);
-    int letter = T->letters[i] & (MAX_CELLS - 1);
+    int letter = T->letters[i] & (MAX_BARS - 1);
     if (rest >> letter & 1) {
         letter = free_letter(rest);
         T->letters[i] = (uint8_t)letter;
@@ -502,9 +502,9 @@ static void set_beats(int i, int beats)
         T->lbeats[letter] = 0;          /* the letter it had isn't used any more */
 }
 
-static void rename_cell(int i)
+static void rename_bar(int i)
 {
-    if (T->cells == 1)
+    if (T->bars == 1)
         return;                         /* the only riff there is stays A */
     uint32_t rest = letters_but(i);
     int beats = beats_in(T, i);
@@ -513,7 +513,7 @@ static void rename_cell(int i)
     if (T->letters[i] == 0 || (rest >> T->letters[i] & 1)) {
         int x = free_letter(rest);
         T->letters[i] = (uint8_t)x;
-        T->lbeats[x & (MAX_CELLS - 1)] = (uint8_t)(beats == T->beats ? 0 : beats);
+        T->lbeats[x & (MAX_BARS - 1)] = (uint8_t)(beats == T->beats ? 0 : beats);
     }
 }
 
@@ -529,10 +529,10 @@ static void over_loop(int32_t t, int pad, int note, int vel)
     int own_c = 0, near_c = c0;
     int32_t own_late = 0, near_late = TK(9.0f);
     for (int c = c0 - 1; c <= c0 + 1; c++) {
-        int cell = cell_of(c);
+        int bar = bar_of(c);
         for (int i = 0; i < T->n; i++) {
             struct vnote *n = &T->notes[i];
-            if (n->cell != cell || hidden(T, n))
+            if (n->bar != bar || hidden(T, n))
                 continue;
             int32_t late = t - due(c, n);
             if (absi(late) < absi(near_late)) {
@@ -568,7 +568,7 @@ static void over_loop(int32_t t, int pad, int note, int vel)
         if (!V->chords && note != PLAIN)
             for (int i = T->n - 1; i >= 0; i--) {
                 struct vnote *x = &T->notes[i];
-                if (x->cell == cell_of(c) && x->pad == pad && x->note != PLAIN
+                if (x->bar == bar_of(c) && x->pad == pad && x->note != PLAIN
                         && absi(x->pos - pos) < CHORD_GAP && x->by != c) {
                     int p = x->pad, q = x->note;
                     note_remove(i);
@@ -594,7 +594,7 @@ static void over_loop(int32_t t, int pad, int note, int vel)
     n->pad = (uint8_t)pad;
     n->note = (uint8_t)note;
     n->vel = (uint8_t)vel;
-    n->cell = (uint8_t)(cell_of(c) & 31);
+    n->bar = (uint8_t)(bar_of(c) & 31);
     if (V->held_n < MAX_HELD) {
         V->held[V->held_n].t = t;
         V->held[V->held_n].i = (int16_t)(T->n - 1);
@@ -602,7 +602,7 @@ static void over_loop(int32_t t, int pad, int note, int vel)
         V->held[V->held_n].note = (uint8_t)note;
         V->held_n++;
     }
-    rename_cell(cell_of(c));
+    rename_bar(bar_of(c));
 }
 
 /* --- input --- */
@@ -667,52 +667,52 @@ void vamp_double(int32_t now)
 {
     if (!V->looping)
         return;
-    if (2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES) {
+    if (2 * T->bars > MAX_BARS || 2 * T->n > MAX_NOTES) {
         T->full = 1;
         return;
     }
     vamp_undo_save();
-    int c = vamp_pass(now), n = T->n, cells = T->cells, playing = cell_of(c);
+    int c = vamp_pass(now), n = T->n, bars = T->bars, playing = bar_of(c);
     int32_t s = bar_start(T, c);
     for (int i = 0; i < n; i++) {
         T->notes[n + i] = T->notes[i];
-        T->notes[n + i].cell = (uint8_t)((T->notes[i].cell + cells) & 31);
+        T->notes[n + i].bar = (uint8_t)((T->notes[i].bar + bars) & 31);
     }
-    for (int i = 0; i < cells; i++)
-        T->letters[cells + i] = T->letters[i];
+    for (int i = 0; i < bars; i++)
+        T->letters[bars + i] = T->letters[i];
     T->n = 2 * n;
-    T->cells = 2 * cells;
+    T->bars = 2 * bars;
     keep_playing(c, playing, s, now);   /* the pass that plays stays in the first half */
     V->bare = 0;
 }
 
-/* --- sequence edit: MOVE, DELETE, DUPLICATE, REVERSE a part of the chain --- */
+/* --- sequence edit: MOVE, DELETE, DUPLICATE, REVERSE, LENGTH, PHASE a bar of the chain --- */
 
 void vamp_resync(int32_t now)
 {
     int c = vamp_pass(now);
     for (int i = 0; i < T->n; i++) {    /* due ones count as played, the rest still comes */
         struct vnote *x = &T->notes[i];
-        x->done = c - 2;                /* judged in the passes that play its part: a note can lie */
+        x->done = c - 2;                /* judged in the passes that play its bar: a note can lie */
         for (int q = c - 1; q <= c + 1; q++)    /* a little before or after its own pass */
-            if (cell_of(q) == x->cell && due(q, x) < now)
+            if (bar_of(q) == x->bar && due(q, x) < now)
                 x->done = q;
         x->by = LONG_AGO;
     }
     V->held_n = 0;                      /* they point at notes that may have moved */
 }
 
-/* Part `from` becomes part `to`; those between move up or down by one. */
+/* Bar `from` becomes bar `to`; those between move up or down by one. */
 static void renumber(int from, int to)
 {
     int lo = mini(from, to), hi = maxi(from, to), up = to > from ? -1 : 1;
     uint8_t letter = T->letters[from];
     for (int i = 0; i < T->n; i++) {
-        int c = T->notes[i].cell;
+        int c = T->notes[i].bar;
         if (c == from)
-            T->notes[i].cell = (uint8_t)to;
+            T->notes[i].bar = (uint8_t)to;
         else if (c >= lo && c <= hi)
-            T->notes[i].cell = (uint8_t)(c + up);
+            T->notes[i].bar = (uint8_t)(c + up);
     }
     if (to > from)
         for (int i = from; i < to; i++)
@@ -723,72 +723,72 @@ static void renumber(int from, int to)
     T->letters[to] = letter;
 }
 
-static int count_cell(int cell)
+static int count_bar(int bar)
 {
     int k = 0;
     for (int i = 0; i < T->n; i++)
-        k += T->notes[i].cell == cell;
+        k += T->notes[i].bar == bar;
     return k;
 }
 
-int vamp_edit(int op, int cell, int dir, int32_t now)
+int vamp_edit(int op, int bar, int dir, int32_t now)
 {
-    int cells = T->cells;
-    if (!cells || cell < 0 || cell >= cells)
+    int bars = T->bars;
+    if (!bars || bar < 0 || bar >= bars)
         return 0;
-    int c = vamp_pass(now), playing = cell_of(c);
+    int c = vamp_pass(now), playing = bar_of(c);
     int32_t s = bar_start(T, c);
     if (op == EDIT_MOVE) {
-        int to = cell + (dir < 0 ? -1 : 1);
-        if (to < 0 || to >= cells)
+        int to = bar + (dir < 0 ? -1 : 1);
+        if (to < 0 || to >= bars)
             return 0;
         vamp_undo_save();
-        renumber(cell, to);
-        /* the part that plays goes on playing, wherever it went */
-        playing = playing == cell ? to : playing == to ? cell : playing;
+        renumber(bar, to);
+        /* the bar that plays goes on playing, wherever it went */
+        playing = playing == bar ? to : playing == to ? bar : playing;
     } else if (op == EDIT_DELETE) {
-        if (cells == 1)
+        if (bars == 1)
             return 0;
         vamp_undo_save();
         for (int i = T->n - 1; i >= 0; i--)
-            if (T->notes[i].cell == cell)
+            if (T->notes[i].bar == bar)
                 note_remove(i);
-        renumber(cell, cells - 1);      /* to the end, then drop it */
-        T->cells = --cells;
-        if (playing > cell)
+        renumber(bar, bars - 1);      /* to the end, then drop it */
+        T->bars = --bars;
+        if (playing > bar)
             playing--;
-        else if (playing == cell)       /* the next part takes over from here */
-            playing = cell < cells ? cell : 0;
+        else if (playing == bar)       /* the next bar takes over from here */
+            playing = bar < bars ? bar : 0;
     } else if (op == EDIT_DUPLICATE) {
-        int k = count_cell(cell);
-        if (cells == MAX_CELLS || T->n + k > MAX_NOTES)
+        int k = count_bar(bar);
+        if (bars == MAX_BARS || T->n + k > MAX_NOTES)
             return 0;
         vamp_undo_save();
         int n = T->n;
         for (int i = 0; i < n; i++)
-            if (T->notes[i].cell == cell) {
+            if (T->notes[i].bar == bar) {
                 T->notes[T->n] = T->notes[i];
-                T->notes[T->n].cell = (uint8_t)cells;   /* at the end for now */
+                T->notes[T->n].bar = (uint8_t)bars;   /* at the end for now */
                 T->n++;
             }
-        T->letters[cells] = T->letters[cell];
-        T->cells = ++cells;
-        renumber(cells - 1, cell + 1);
-        if (playing > cell)
+        T->letters[bars] = T->letters[bar];
+        T->bars = ++bars;
+        renumber(bars - 1, bar + 1);
+        if (playing > bar)
             playing++;
     } else if (op == EDIT_LENGTH) {     /* the bar's beats, and those of every bar with its letter */
-        if (dir < 1 || dir > MAX_BEATS || dir == beats_in(T, cell))
+        if (dir < 1 || dir > MAX_BEATS || dir == beats_in(T, bar))
             return 0;
         vamp_undo_save();
-        set_beats(cell, dir);
+        set_beats(bar, dir);
     } else if (op == EDIT_PHASE) {      /* the bar's notes one step later (dir 1) or earlier, round the bar */
         vamp_undo_save();
         for (int i = 0; i < T->n; i++) {
             struct vnote *x = &T->notes[i];
-            if (x->cell != cell || hidden(T, x))
+            if (x->bar != bar || hidden(T, x))
                 continue;
             float step = grid_step(x->finer);
-            int steps = iround((float)bar_len(T, cell) / step), by = T->grid == GRID_AUTO ? x->finer : 1;
+            int steps = iround((float)bar_len(T, bar) / step), by = T->grid == GRID_AUTO ? x->finer : 1;
             int k = iround((float)x->raw / step);
             int32_t off = x->raw - iround((float)k * step);    /* the player's timing stays */
             k = (k + (dir < 0 ? -by : by)) % steps;
@@ -797,15 +797,15 @@ int vamp_edit(int op, int cell, int dir, int32_t now)
             x->raw = iround((float)k * step) + off;
             x->pos = snap(x->raw, x->finer);
         }
-        rename_cell(cell);
+        rename_bar(bar);
     } else if (op == EDIT_REVERSE) {
         vamp_undo_save();
         for (int i = 0; i < T->n; i++) {  /* mirrored on the grid: the last step becomes the first */
             struct vnote *x = &T->notes[i];
-            if (x->cell != cell || hidden(T, x))
+            if (x->bar != bar || hidden(T, x))
                 continue;
             float step = grid_step(x->finer);
-            int steps = iround((float)bar_len(T, cell) / step), back = T->grid == GRID_AUTO ? x->finer : 1;
+            int steps = iround((float)bar_len(T, bar) / step), back = T->grid == GRID_AUTO ? x->finer : 1;
             int k = iround((float)x->raw / step);
             int32_t off = x->raw - iround((float)k * step);    /* the player's timing stays */
             k = (steps - back - k) % steps;
@@ -814,7 +814,7 @@ int vamp_edit(int op, int cell, int dir, int32_t now)
             x->raw = iround((float)k * step) + off;
             x->pos = snap(x->raw, x->finer);
         }
-        rename_cell(cell);
+        rename_bar(bar);
     } else {
         return 0;
     }
@@ -899,7 +899,7 @@ static void clear(int32_t now)
         return;
     for (int k = 0; k < TRACKS; k++) {
         const struct vtrack *tr = &V->tracks[k];
-        if (!V->looping || (tr->n == 0 && tr->cells == 1))
+        if (!V->looping || (tr->n == 0 && tr->bars == 1))
             continue;
         if (k == which || all) {
             int keep = V->track;
@@ -960,7 +960,7 @@ int vamp_delete_key(int pad, int note)
     return hit;
 }
 
-/* SHIFT + BANK. An empty track is already a loop of one part on the common grid. */
+/* SHIFT + BANK. An empty track is already a loop of one bar on the common grid. */
 static void select_track(int k)
 {
     if (k < 0 || k >= TRACKS)
@@ -1073,7 +1073,7 @@ void vamp_tick_engine(int32_t now)
     }
     if (V->edit_done != V->edit_asked) {
         V->edit_done = V->edit_asked;
-        vamp_edit(V->edit_op, V->edit_cell, V->edit_dir, now);
+        vamp_edit(V->edit_op, V->edit_bar, V->edit_dir, now);
     }
     while (V->undo_done != V->undo_asked) {
         V->undo_done++;

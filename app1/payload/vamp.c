@@ -333,7 +333,7 @@ static const char *clear_track(int k, char *buf)
     const struct vtrack *tr = &V->tracks[k];
     char *p = put(buf, "VAMP: TRACK ");
     *p++ = (char)('A' + k);
-    if (!V->looping || (tr->n == 0 && tr->cells == 1)) {
+    if (!V->looping || (tr->n == 0 && tr->bars == 1)) {
         *put(p, " IS EMPTY") = 0;
         return buf;
     }
@@ -382,7 +382,7 @@ static const char *command(int key, char *buf)
         if (!V->looping)
             return "VAMP: NO LOOP YET";
         V->double_asked++;
-        return 2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES ? "VAMP: LOOP IS FULL" : "VAMP: LOOP x2";
+        return 2 * T->bars > MAX_BARS || 2 * T->n > MAX_NOTES ? "VAMP: LOOP IS FULL" : "VAMP: LOOP x2";
     }
     return 0;
 }
@@ -584,7 +584,7 @@ static void vamp_tick(int ms)
         cpage_redraw();
         return;
     }
-    /* Draw only when something changed: the loop's parts, the pass, 1/64 of it, the settings. */
+    /* Draw only when something changed: the loop's bars, the pass, 1/64 of it, the settings. */
     if (!vamp_ready || V->cmd_start)
         return;
     if (V->popup_at && (uint32_t)(V->clock - V->popup_at) > (uint32_t)TK((POPUP_MS + 100) / 1000.0f)) {
@@ -604,11 +604,11 @@ static void vamp_tick(int ms)
         if (!efx)
             redraw_all();
     }
-    int cells = V->looping ? T->cells : 0;      /* the loop may have gone (DEL, undo) or shrunk */
-    if (!cells)
+    int bars = V->looping ? T->bars : 0;      /* the loop may have gone (DEL, undo) or shrunk */
+    if (!bars)
         V->sel_on = V->menu = 0;
-    else if (V->sel >= cells)
-        V->sel = (uint8_t)(cells - 1);
+    else if (V->sel >= bars)
+        V->sel = (uint8_t)(bars - 1);
     int32_t now = vamp_loop_now();
     uint32_t sum = 2 * V->paused + 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
     sum = sum * 31 + V->want_swing * 2u + V->want_grid * 256u + (V->looping && T->n == 0);
@@ -619,15 +619,15 @@ static void vamp_tick(int ms)
         sum = sum * 31 + (uint32_t)chrom_scale_now() * 16u + (uint32_t)chrom_root_now();
     for (int k = 0; k < TRACKS; k++)
         sum = sum * 2 + (V->tracks[k].n != 0);
-    if (cells) {
+    if (bars) {
         int32_t into;
         int bar = vamp_bar_now(V->track, now, &into), pass = vamp_pass(now);
         int32_t len = vamp_bar_len(V->track, bar);
         sum = sum * 31 + (uint32_t)into / (uint32_t)(len / 64 + 1);
         sum = sum * 31 + (uint32_t)pass;
         sum = sum * 31 + (uint32_t)T->length + 7u * (uint32_t)len + 3u * V->want_beats;
-        sum = sum * 31 + (uint32_t)T->cells * 4 + V->recording * 2u + T->full;
-        for (int i = 0; i < T->cells; i++)
+        sum = sum * 31 + (uint32_t)T->bars * 4 + V->recording * 2u + T->full;
+        for (int i = 0; i < T->bars; i++)
             sum = sum * 31 + T->letters[i];
     } else {
         sum = sum * 31 + V->recording;
@@ -700,7 +700,7 @@ static void offset_tick(void)
 /* What CTRL 1..3 can set now. RIFF and METER only matter until there is a loop; METER a little
    longer after ONCE, where it can still correct the guess. */
 /* An empty track (or no loop yet): CTRL 1 is the hint and the wheel the record mode. With notes:
-   CTRL 1 is its swing and the wheel selects a part. CTRL 2 REC (SINGLE / CHORD) and CTRL 3 strength
+   CTRL 1 is its swing and the wheel selects a bar. CTRL 2 REC (SINGLE / CHORD) and CTRL 3 strength
    always. With SHIFT held, the second page: CTRL 1 the grid. */
 static int track_empty(void)
 {
@@ -740,31 +740,31 @@ static void draw_settings(cpage_ctx *ctx)
     gfx_fill(ctx, 0, BAR_H - 1, GFX_W - 1, BAR_H - 1);
 }
 
-static void draw_loop(cpage_ctx *ctx, int cells)
+static void draw_loop(cpage_ctx *ctx, int bars)
 {
     int32_t now = vamp_loop_now();
     int32_t into;
-    int cell = vamp_bar_now(V->track, now, &into);
-    int big = cells <= 4, row_n = cells > 8 ? 8 : cells;
+    int bar = vamp_bar_now(V->track, now, &into);
+    int big = bars <= 4, row_n = bars > 8 ? 8 : bars;
     int w = big ? 28 : 16, h = big ? 21 : 13, line = big ? 18 : 9;
-    int x0 = (GFX_W - row_n * w) / 2, y0 = big ? 22 : cells > 8 ? 17 : 26;
+    int x0 = (GFX_W - row_n * w) / 2, y0 = big ? 22 : bars > 8 ? 17 : 26;
     gfx_font(ctx, big ? FONT_L1 : FONT_BB1);
-    for (int i = 0; i < cells; i++) {   /* the parts; the one that plays is underlined */
+    for (int i = 0; i < bars; i++) {   /* the bars; the one that plays is underlined */
         char letter[2] = {(char)('A' + T->letters[i]), 0};
         int cx = x0 + i % 8 * w + w / 2, y = y0 + i / 8 * 18;
         int boxed = V->sel_on && i == V->sel;
-        if (boxed) {                    /* the selected part, inverted */
+        if (boxed) {                    /* the selected bar, inverted */
             gfx_fill(ctx, cx - w / 2 + 1, y - 1, cx + w / 2 - 2, y + h);
             gfx_color(ctx, GFX_OFF);
         }
         gfx_text_centred(ctx, cx, y, letter);
         gfx_color(ctx, GFX_ON);
-        if (i == cell && V->sel_on)     /* the one that plays: a dot above it while editing */
+        if (i == bar && V->sel_on)     /* the one that plays: a dot above it while editing */
             gfx_fill(ctx, cx - 1, y - 3, cx, y - 2);
-        else if (i == cell)
-            gfx_fill(ctx, cx - line / 2, y + h + 1, cx - line / 2 + line - 1, y + h + (cells > 8 ? 1 : 2));
+        else if (i == bar)
+            gfx_fill(ctx, cx - line / 2, y + h + 1, cx - line / 2 + line - 1, y + h + (bars > 8 ? 1 : 2));
     }
-    int32_t all = vamp_bars_before(V->track, cells), done = vamp_bars_before(V->track, cell) + into;
+    int32_t all = vamp_bars_before(V->track, bars), done = vamp_bars_before(V->track, bar) + into;
     int x = all > 0 ? (int)((float)done * (float)GFX_W / (float)all) : 0;
     if (x > 0)                          /* how far the loop is */
         gfx_fill(ctx, 0, 54, x < GFX_W ? x - 1 : GFX_W - 1, 55);
@@ -828,7 +828,7 @@ static void draw_listening(cpage_ctx *ctx)
     }
 }
 
-/* ---- sequence edit: the VALUE wheel selects a part, a press opens its menu ---- */
+/* ---- sequence edit: the VALUE wheel selects a bar, a press opens its menu ---- */
 
 enum { MENU_NONE, MENU_OPEN, MENU_MOVING, MENU_LENGTH, MENU_PHASE };
 enum { ITEM_MOVE, ITEM_DELETE, ITEM_DUPLICATE, ITEM_REVERSE, ITEM_LENGTH, ITEM_PHASE, MENU_N };
@@ -854,9 +854,9 @@ static void draw_menu(cpage_ctx *ctx)
     }
 }
 
-static int playing_part(int cells)
+static int playing_part(int bars)
 {
-    (void)cells;
+    (void)bars;
     return vamp_bar_now(V->track, vamp_loop_now(), 0);
 }
 
@@ -866,28 +866,28 @@ static int post_edit(int op, int dir)
     if (V->edit_asked != V->edit_done)
         return 0;
     V->edit_op = (uint8_t)op;
-    V->edit_cell = V->sel;
+    V->edit_bar = V->sel;
     V->edit_dir = (int8_t)dir;
     __asm__ volatile("" ::: "memory");
     V->edit_asked++;
     return 1;
 }
 
-static int notes_in(int cell)
+static int notes_in(int bar)
 {
     int k = 0, n = T->n;
     for (int i = 0; i < n; i++)
-        k += T->notes[i].cell == cell;
+        k += T->notes[i].bar == bar;
     return k;
 }
 
 static void edit_wheel(int dir)
 {
-    int cells = T->cells;
+    int bars = T->bars;
     if (!V->sel_on) {
         V->sel_on = 1;
         V->menu = MENU_NONE;
-        V->sel = (uint8_t)(cells ? playing_part(cells) : 0);
+        V->sel = (uint8_t)(bars ? playing_part(bars) : 0);
     } else if (V->menu == MENU_OPEN) {
         int i = V->item + dir;
         V->item = (uint8_t)(i < 0 ? 0 : i >= MENU_N ? MENU_N - 1 : i);
@@ -898,18 +898,18 @@ static void edit_wheel(int dir)
         post_edit(EDIT_PHASE, dir);
     } else if (V->menu == MENU_MOVING) {
         int to = V->sel + dir;
-        if (to >= 0 && to < cells && post_edit(EDIT_MOVE, dir))
+        if (to >= 0 && to < bars && post_edit(EDIT_MOVE, dir))
             V->sel = (uint8_t)to;
     } else {
         int i = V->sel + dir;
-        V->sel = (uint8_t)(i < 0 ? 0 : i >= cells ? cells - 1 : i);
+        V->sel = (uint8_t)(i < 0 ? 0 : i >= bars ? bars - 1 : i);
     }
     cpage_redraw();
 }
 
 static void edit_press(void)
 {
-    int cells = T->cells;
+    int bars = T->bars;
     if (!V->sel_on) {
         edit_wheel(0);
         return;
@@ -932,14 +932,14 @@ static void edit_press(void)
         V->want_beats = (uint8_t)vamp_bar_beats(V->track, V->sel);
     } else {
         V->menu = MENU_NONE;
-        if (V->item == ITEM_DELETE && cells == 1)
-            popup("THE ONLY PART: DEL", POPUP_MS);
-        else if (V->item == ITEM_DUPLICATE && (cells >= MAX_CELLS || T->n + notes_in(V->sel) > MAX_NOTES))
+        if (V->item == ITEM_DELETE && bars == 1)
+            popup("THE ONLY BAR: DEL", POPUP_MS);
+        else if (V->item == ITEM_DUPLICATE && (bars >= MAX_BARS || T->n + notes_in(V->sel) > MAX_NOTES))
             popup("LOOP IS FULL", POPUP_MS);
         else if (post_edit(V->item == ITEM_DELETE ? EDIT_DELETE : V->item == ITEM_DUPLICATE ? EDIT_DUPLICATE
                            : EDIT_REVERSE, 0)) {
-            if (V->item == ITEM_DELETE && V->sel == cells - 1)
-                V->sel = (uint8_t)(cells - 2);
+            if (V->item == ITEM_DELETE && V->sel == bars - 1)
+                V->sel = (uint8_t)(bars - 2);
             else if (V->item == ITEM_DUPLICATE)
                 V->sel = (uint8_t)(V->sel + 1);     /* on the copy */
         }
@@ -998,7 +998,7 @@ static void draw_tracks(cpage_ctx *ctx)
 
 /* ---- the chromatic page while Vamp runs ----
    Its title line ("CHROMATIC MODE", font 15 at y 2, above the pad cells at y 18) becomes the selected
-   track and its part playing / parts: "VAMP A  2/4", to see whether a line fits or wants COPY.
+   track and its bar playing / bars: "VAMP A  2/4", to see whether a line fits or wants COPY.
    chrom.c calls this after Roland's draw and update (always: they drew his title) and after his
    tick (only when the text changed). */
 #define PAGE_CTX_OF(page) (((cpage_ctx **)(page))[0x34 / 4])
@@ -1007,13 +1007,13 @@ static uint32_t chrom_title(void)
 {
     if (!V->looping)
         return 0;
-    int k = V->track, cells = V->tracks[k].cells;   /* read once: SMPL_TASK may change them */
-    if (cells < 1 || cells > MAX_CELLS)
+    int k = V->track, bars = V->tracks[k].bars;   /* read once: SMPL_TASK may change them */
+    if (bars < 1 || bars > MAX_BARS)
         return 0;
-    if (cells == 1 && V->tracks[k].n == 0)
+    if (bars == 1 && V->tracks[k].n == 0)
         return 1u << 30 | (uint32_t)k << 16;        /* listening: just the track */
-    int cell = vamp_bar_now(k, vamp_loop_now(), 0);
-    return 1u << 31 | (uint32_t)k << 16 | (uint32_t)cell << 8 | (uint32_t)cells;
+    int bar = vamp_bar_now(k, vamp_loop_now(), 0);
+    return 1u << 31 | (uint32_t)k << 16 | (uint32_t)bar << 8 | (uint32_t)bars;
 }
 
 #define CHROM_TAG_X 90                  /* right of the pad cells (x 8..84) */
@@ -1049,7 +1049,7 @@ void vamp_chrom_title(void *page, int from_tick)
     CHROM_TITLE = title;
     char buf[24];
     vamp_chrom_title_text(title, buf);
-    char *parts = buf;                          /* "VAMP A  2/4": the track above, the part below */
+    char *parts = buf;                          /* "VAMP A  2/4": the track above, the bar below */
     while (*parts && *parts != '/')
         parts++;
     while (parts > buf && parts[-1] != ' ')
@@ -1086,14 +1086,14 @@ static void vamp_draw(cpage_ctx *ctx)
     if (vamp_ready && !V->cmd_start) {
         draw_settings(ctx);
         /* read once: SMPL_TASK may clear the loop while we draw */
-        int cells = V->looping ? T->cells : 0;
-        if (cells) {
+        int bars = V->looping ? T->bars : 0;
+        if (bars) {
             uint32_t beat = (uint32_t)(V->beat > 0 ? V->beat : 1);
             char buf[16], *p = put_int(buf, ((uint32_t)(60 * TK_PER_S) + beat / 2) / beat);
             p = put(p, " BPM");
             *p = 0;
-            if (T->n || cells > 1)
-                draw_loop(ctx, cells);
+            if (T->n || bars > 1)
+                draw_loop(ctx, bars);
             else                        /* an empty track listens for a riff of its own */
                 draw_listening(ctx);
             gfx_font(ctx, FONT_3X5);
@@ -1338,7 +1338,7 @@ static int vamp_key_up(int key)
     return effect_key(0, key) || sample_row_key(0, key) || pass_up(key);
 }
 
-/* The VALUE wheel: on an empty track the record mode, else it selects a part (sequence edit) */
+/* The VALUE wheel: on an empty track the record mode, else it selects a bar (sequence edit) */
 static void wheel(int dir)
 {
     if (!track_empty()) {
@@ -1448,7 +1448,7 @@ static int vamp_key_down(int key)
         show(text, 1);
         return 1;
     }
-    if (key == KEY_COPY && V->looping && (2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES))
+    if (key == KEY_COPY && V->looping && (2 * T->bars > MAX_BARS || 2 * T->n > MAX_NOTES))
         popup("LOOP IS FULL", POPUP_MS);
     if (key == KEY_REC_SETTING && vamp_ready) {     /* SINGLE -> CHORD -> OFF -> SINGLE */
         if (!V->want_rec) {
