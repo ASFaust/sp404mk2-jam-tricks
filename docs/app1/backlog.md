@@ -199,4 +199,13 @@ Everything from 2026-12-17/18 night and since, tested on the PC only:
    hybrid tape and pattern looper. Big; research first (memory, playback path). Feasible in
    principle: APP1 receives either the mix or the input alone (ROUTING), as skip-back and the
    sampler do (audio-routing.md); limits: one source at a time, memory, feedback with Mix.
-
+8. ~~**REC on the REC setting**~~ (the user, 2026-12-19): SINGLE / CHORD / OFF on CTRL 2 and REC
+   SETTING; the REC button is free (does nothing in Vamp), the corner shows only PAUSED and C.
+   Emulator test `rec_setting`.
+9. ~~**Scale and root in Vamp's chromatic**~~ (the user: ENTER): VALUE press cycles SCALE, ROLL +
+   wheel the root, as on Roland's chromatic page; the scale-pads layout follows every tick.
+   Emulator test `chromatic_scale`.
+10. ~~**Blank screen after the BUS FX display**~~ (the user saw it): it's an item on the page
+   (`0x805925A0`), not a pop-up; Vamp redraws when it goes. In test `bus_fx`.
+11. ~~**The chromatic key in the corner**~~ (the user, 2026-12-19): CHROM, or root and scale (D MIN,
+   F# PENT MAJ) in the small font, where REC was.

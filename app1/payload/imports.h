@@ -42,6 +42,7 @@
     X(DrawTextCentred,              0x800D4FA1) \
     X(Ctx_DrawTextRight,            0x800CE5B9) \
     X(Popup_Show,                   0x800D3FF1) \
+    X(g_busfx_item,                 0x805925A0) /* the "BUS FX 1/2" display item on the page, 0 = none */ \
     X(g_popup,                      0x805922AC) /* the pop-up on screen: +8 its time left in ms (> 0: showing, -1: none) */ \
     X(Page_PopupTime,               0x800C22C1) \
     X(Key_IsHeld,                   0x800D9F21) \

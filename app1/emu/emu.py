@@ -167,7 +167,8 @@ class Unit:
         self.wait(after)
 
     def knob(self, name, value):
-        """CTRL 1-3 to VALUE 0..4095."""
+        """CTRL 1-3 to the reading VALUE 0..4095. Inverted: 4095 is the firmware's knob value 0 (fully
+        left), 0 is 127 (fully right)."""
         self.analog(name, value)
         self.wait(0.3)
 

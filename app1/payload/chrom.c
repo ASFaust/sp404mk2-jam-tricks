@@ -426,3 +426,40 @@ int chrom_offset_now(void)
 {
     return CHROM_OFFSET;
 }
+
+/* vamp.c, chromatic on Vamp's page, as on Roland's chromatic page (ChromPage_OnKey): VALUE press
+   cycles SCALE (param 0xF1, 0 Chrom .. 6 Penta m); ROLL + wheel steps the root (0xF2) when a scale
+   is chosen. Both return the new value, -1 = nothing changed. */
+int chrom_scale_next(void)
+{
+    int s = Param_Get(PARAM_STORE, 0xF1, -1);
+    s = s >= 6 || s < 0 ? 0 : s + 1;
+    Param_Set(PARAM_STORE, 0xF1, s, -1);
+    return s;
+}
+
+int chrom_root_step(int dir)
+{
+    if (Param_Get(PARAM_STORE, 0xF1, -1) == 0)
+        return -1;                              /* Chrom: no root */
+    Param_Step(PARAM_STORE, 0xF2, dir, 0, -1);
+    return 0;
+}
+
+int chrom_root_now(void)
+{
+    return Param_Get(PARAM_STORE, 0xF2, -1);
+}
+
+/* The pad tables follow scale, root and offset (scale-pads); Roland's chromatic page does this
+   before every pad, Vamp's page every tick while chromatic is on. */
+void chrom_refresh(void)
+{
+    if (chrom_layout)
+        inkey_update();
+}
+
+int chrom_scale_now(void)
+{
+    return Param_Get(PARAM_STORE, 0xF1, -1);
+}

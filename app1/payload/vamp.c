@@ -27,6 +27,8 @@
 #define PICK_LIGHTS 0x32                /* the pad lights' mode: 1 top screen, 0x1E chromatic (emulator) */
 #define LIGHTS_TOP 1
 #define LIGHTS_CHROMATIC 0x1E
+#define SHOW_TRANSPOSE 0
+#define SHOW_ROOT 1
 #define Page_HasEfxEdit ((int (*)(void *))IMP(Page_HasEfxEdit))
 #define Ctx_Begin ((void (*)(cpage_ctx *))IMP(Ctx_Begin))      /* saves the surface state */
 #define Ctx_End ((void (*)(cpage_ctx *))IMP(Ctx_End))
@@ -39,6 +41,7 @@
 #define MFX_SHOWN ((volatile int32_t *)IMP(g_efx_mfx_shown))
 #define CURRENT_PAGE (*(volatile uint16_t *)IMP(g_current_page))
 #define POPUP_LEFT (*(volatile int32_t *)(IMP(g_popup) + 8))
+#define BUSFX_ITEM (*(volatile uint32_t *)IMP(g_busfx_item))
 #define REDRAW_FLAGS (*(volatile uint16_t *)IMP(g_redraw_flags))
 #define Popup_Show ((void (*)(const char *, uint32_t))IMP(Popup_Show))      /* copies the text */
 #define PadStore_Get ((int (*)(void *, int, int))IMP(PadStore_Get))
@@ -58,6 +61,11 @@
 int chrom_voices_key(void *page, int key);      /* chrom.c */
 void chrom_offset_step(int dir);                /* chrom.c */
 int chrom_offset_now(void);                     /* chrom.c */
+int chrom_scale_next(void);                     /* chrom.c */
+int chrom_root_step(int dir);                   /* chrom.c */
+int chrom_root_now(void);                       /* chrom.c */
+int chrom_scale_now(void);                      /* chrom.c */
+void chrom_refresh(void);                       /* chrom.c */
 #define PAD_CHROMATIC 3
 #define SMPL_BIT_PARAMS 0x20            /* parameter messages: Roland does nothing if there are none */
 #define SMPL_EVENT_PARAMS 2             /* the event that bit becomes */
@@ -273,6 +281,10 @@ void vamp_panel_tick(void)
     }
     offset_tick();
     chrom_lights();
+    if (V->want_rec != V->recording && V->rec_asked == V->rec_done)
+        V->rec_asked++;                 /* the engine toggles REC (off = practice, nothing is kept) */
+    if (V->chrom_on)
+        chrom_refresh();
     int page = UI_GetCurrentPage();
     if (page != PAGE_TOP)
         SHOWN = 1;
@@ -371,9 +383,6 @@ static const char *command(int key, char *buf)
             return "VAMP: NO LOOP YET";
         V->double_asked++;
         return 2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES ? "VAMP: LOOP IS FULL" : "VAMP: LOOP x2";
-    case KEY_REC:                       /* without a loop too: off = practice, nothing starts one */
-        V->rec_asked++;
-        return V->recording ? "VAMP: REC OFF" : "VAMP: REC ON";
     }
     return 0;
 }
@@ -577,7 +586,8 @@ static void vamp_tick(int ms)
         V->popup_at = 0;                /* the pop-up has gone: draw the page again */
         redraw_all();
     }
-    int up = POPUP_LEFT > 0;            /* any pop-up, also one a Roland page left behind (RESAMPLE's */
+    int up = POPUP_LEFT > 0 || BUSFX_ITEM;  /* the BUS FX display too (the user, 2026-12-19) */
+                                        /* any pop-up, also one a Roland page left behind (RESAMPLE's */
     if (up != V->popup_up) {            /* "select a pad"): when it goes it blanks the screen (found in */
         V->popup_up = (uint8_t)up;      /* the emulator, 2026-12-18) */
         if (!up)
@@ -597,9 +607,11 @@ static void vamp_tick(int ms)
     int32_t now = vamp_loop_now();
     uint32_t sum = 2 * V->paused + 1 + V->want_quant * 8u + V->want_meter + 1024u * V->want_once + 2048u * V->bare;
     sum = sum * 31 + V->want_swing * 2u + V->want_grid * 256u + (V->looping && T->n == 0);
-    sum = sum * 31 + V->chords * 2u + (Key_IsHeld(KEY_SHIFT) != 0) + 4u * (uint32_t)toast_on();     /* SHIFT: the second knob page */
+    sum = sum * 31 + V->chords * 2u + 8u * V->want_rec + (Key_IsHeld(KEY_SHIFT) != 0) + 4u * (uint32_t)toast_on();     /* SHIFT: the second knob page */
     sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
     sum = sum * 31 + V->track * 64u + V->muted + 8192u * V->chrom_on;
+    if (V->chrom_on)
+        sum = sum * 31 + (uint32_t)chrom_scale_now() * 16u + (uint32_t)chrom_root_now();
     for (int k = 0; k < TRACKS; k++)
         sum = sum * 2 + (V->tracks[k].n != 0);
     if (cells) {
@@ -637,20 +649,41 @@ static char *put_int(char *p, uint32_t v)
     return p;
 }
 
+/* Chromatic's key, short: CHROM, or the root and the scale (D MAJ, F# PENT MIN) */
+static char *put_key(char *p)
+{
+    static const char roots[12][3] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    static const char *const scales[7] = {"CHROM", "MAJ", "MIN", "DOR", "PHR", "PENT MAJ", "PENT MIN"};
+    int scale = chrom_scale_now(), root = chrom_root_now();
+    if (scale <= 0 || scale > 6)
+        return put(p, scales[0]);
+    p = put(p, roots[((root % 12) + 12) % 12]);
+    p = put(p, " ");
+    return put(p, scales[scale]);
+}
+
 /* After SHIFT + wheel in chromatic: the transpose it plays, once the parameter task has applied the
    step (or 0.2 s on, at the end of the range) */
 static void offset_tick(void)
 {
     if (!V->offset_at)
         return;
-    int off = chrom_offset_now();
+    int root = V->showing == SHOW_ROOT;
+    int off = root ? chrom_root_now() : chrom_offset_now();
     if (off == V->offset_before && (uint32_t)(V->clock - V->offset_at) < (uint32_t)TK(0.2f))
         return;
     V->offset_at = 0;
-    char text[20], *p = put(text, "TRANSPOSE ");
-    int t = -off;                       /* semi = table - offset */
-    *p++ = t < 0 ? '-' : '+';
-    p = put_int(p, (uint32_t)(t < 0 ? -t : t));
+    char text[20], *p;
+    if (root) {
+        static const char names[12][3] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+        p = put(text, "ROOT ");
+        p = put(p, names[((off % 12) + 12) % 12]);
+    } else {
+        p = put(text, "TRANSPOSE ");
+        int t = -off;                   /* semi = table - offset */
+        *p++ = t < 0 ? '-' : '+';
+        p = put_int(p, (uint32_t)(t < 0 ? -t : t));
+    }
     *p = 0;
     toast(text);
 }
@@ -683,7 +716,7 @@ static void draw_settings(cpage_ctx *ctx)
     const char *names[3] = {empty ? "METER" : "SWING", "REC", "QUANT"};
     const char *values[3] = {empty ? (V->want_meter == 4 ? "4/4" : V->want_meter == 3 ? "3/4" : "AUTO")
                                    : V->want_swing > 50 ? swing : "OFF",
-                             V->chords ? "CHORD" : "SINGLE", quant};
+                             !V->want_rec ? "OFF" : V->chords ? "CHORD" : "SINGLE", quant};
     int n = 3;
     if (Key_IsHeld(KEY_SHIFT)) {        /* the second page */
         names[0] = "GRID";
@@ -769,8 +802,10 @@ static void draw_listening(cpage_ctx *ctx)
     gfx_font(ctx, FONT_BB1);
     gfx_text_centred(ctx, GFX_W / 2, 25, buf);
     if (V->chrom_on) {
+        char key[16], *q = put_key(key);
+        *q = 0;
         gfx_font(ctx, FONT_3X5);
-        gfx_text_right(ctx, GFX_W - 1, 58, "C");
+        gfx_text_right(ctx, GFX_W - 1, 58, key);
         gfx_font(ctx, FONT_BB1);
     }
     if (V->recording && buf[0] != 'I') {        /* the record mode: where the wheel can go */
@@ -1070,8 +1105,12 @@ static void vamp_draw(cpage_ctx *ctx)
                 gfx_text_right(ctx, GFX_W - 1, 58, len);
             }
             else {                      /* the user's: REC while recording, else nothing; C: chromatic */
-                char st[12], *q = put(st, V->paused ? "PAUSED" : V->recording ? "REC" : "");
-                q = put(q, V->chrom_on ? (q > st ? "  C" : "C") : "");
+                char st[28], *q = put(st, V->paused ? "PAUSED" : "");     /* REC: on the knob (CTRL 2) */
+                if (V->chrom_on) {      /* the key the pads play (the user, 2026-12-19) */
+                    if (q > st)
+                        q = put(q, "  ");
+                    q = put_key(q);
+                }
                 *q = 0;
                 gfx_text_right(ctx, GFX_W - 1, 58, st);
             }
@@ -1124,6 +1163,8 @@ static int vamp_pad(void *page, int down, int pad, int velocity)
             delete_pad(PadStore_Get(PAD_STORE, 0, 0) * 16 + pad);
         return 1;
     }
+    if (V->chrom_on && down)
+        chrom_refresh();                /* the pad tables, as Roland's chromatic page before a pad */
     Page_HandlePad(page, down, pad, velocity);
     REDRAW_FLAGS = 0xFFFF;              /* as the top screen does after it */
     if (down && SPLASH)
@@ -1155,8 +1196,10 @@ static void vamp_knob(int knob, int v)
         V->want_meter = v < 43 ? 0 : v < 86 ? 4 : 3;
     else if (knob == 1)
         V->want_swing = (uint8_t)(50 + (v * 26 >> 7));         /* 50 (off) .. 75 % */
-    else if (knob == 2)
-        V->chords = v >= 64;            /* REC: SINGLE / CHORD, as REC SETTING toggles it */
+    else if (knob == 2) {               /* REC: SINGLE / CHORD / OFF (the user, 2026-12-19: REC's on/off */
+        V->chords = v >= 43 && v < 86;  /* went here, freeing the REC button and the screen's corner) */
+        V->want_rec = v < 86;
+    }
     else
         V->want_quant = (uint8_t)((v * 21 >> 7) * 5);   /* 0..100 % in steps of 5 */
     if (SPLASH)
@@ -1310,11 +1353,23 @@ static int chrom_wheel(int key)
         return 0;
     if (Key_IsHeld(KEY_REMAIN))
         return chrom_voices_key(cpage_object(), key);
+    if (Key_IsHeld(KEY_ROLL)) {         /* ROLL + wheel: the root, as on Roland's chromatic page */
+        if (!V->offset_at || V->showing != SHOW_ROOT)
+            V->offset_before = (int16_t)chrom_root_now();
+        if (chrom_root_step(key == KEY_WHEEL_UP ? 1 : -1) < 0) {
+            show("VAMP: NO SCALE (ENTER)", 1);
+            return 1;
+        }
+        V->showing = SHOW_ROOT;
+        V->offset_at = V->clock | 1;
+        return 1;
+    }
     if (!Key_IsHeld(KEY_SHIFT))
         return 0;
-    if (!V->offset_at)
+    if (!V->offset_at || V->showing != SHOW_TRANSPOSE)
         V->offset_before = (int16_t)chrom_offset_now();
     chrom_offset_step(key == KEY_WHEEL_UP ? -1 : 1);       /* up = higher: semi = table - offset */
+    V->showing = SHOW_TRANSPOSE;
     V->offset_at = V->clock | 1;        /* offset_tick shows where it is */
     return 1;
 }
@@ -1350,6 +1405,13 @@ static int vamp_key_down(int key)
         return 1;
     if ((key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) && chrom_wheel(key))
         return 1;
+    if (key == KEY_VALUE_PRESS && V->chrom_on && !Page_HasEfxEdit(cpage_object())
+            && !Key_IsHeld(KEY_SHIFT)) {        /* the user: ENTER changes the scale in chromatic */
+        static const char *const scales[7] = {"SCALE: CHROMATIC", "SCALE: MAJOR", "SCALE: MINOR",
+            "SCALE: DORIAN", "SCALE: PHRYGIAN", "SCALE: PENTA MAJOR", "SCALE: PENTA MINOR"};
+        show(scales[chrom_scale_next()], 1);
+        return 1;
+    }
     if (vamp_ready && !V->cmd_start && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
             V->wheel_keys = 1;
@@ -1383,9 +1445,15 @@ static int vamp_key_down(int key)
     }
     if (key == KEY_COPY && V->looping && (2 * T->cells > MAX_CELLS || 2 * T->n > MAX_NOTES))
         popup("LOOP IS FULL", POPUP_MS);
-    if (key == KEY_REC_SETTING && vamp_ready) {
-        V->chords = !V->chords;
-        popup(V->chords ? "REC: CHORD" : "REC: SINGLE", POPUP_MS);
+    if (key == KEY_REC_SETTING && vamp_ready) {     /* SINGLE -> CHORD -> OFF -> SINGLE */
+        if (!V->want_rec) {
+            V->want_rec = 1;
+            V->chords = 0;
+        } else if (!V->chords)
+            V->chords = 1;
+        else
+            V->want_rec = 0;
+        popup(!V->want_rec ? "REC: OFF" : V->chords ? "REC: CHORD" : "REC: SINGLE", POPUP_MS);
     }
     if (key >= KEY_BANK_A && key <= KEY_BANK_E) {
         TopScreen_HandleKey(cpage_object(), 1, key);

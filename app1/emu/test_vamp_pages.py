@@ -72,6 +72,10 @@ def vamp(u):
 
 def back_to_vamp(u, base, how):
     settle(u)
+    for _ in range(12):                         # a pop-up may still be up when the emulator runs slow
+        if u.page() == VAMP and u.lit() == base:
+            break
+        u.wait(0.25)
     check(u.page() == VAMP, "%s: page %d, not back in Vamp" % (how, u.page()))
     check(u.lit() == base, "%s: Vamp's screen not drawn (%d lit, %d expected)" % (how, u.lit(), base))
 
@@ -99,7 +103,7 @@ def effect_and_back(u):
 
 
 def bus_fx_toggles(u):
-    """Each press must switch the bus the effect buttons drive, as on the top screen: the BUS FX
+    """Vamp's screen comes back after the display. Each press must switch the bus the effect buttons drive, as on the top screen: the BUS FX
     LED alternates (0x30 in mode 6, then 0), one LED message per press."""
     vamp(u)
     states = []
@@ -113,6 +117,8 @@ def bus_fx_toggles(u):
         states.append(leds[0])
     check(states[0] != states[1] and states[0] == states[2] and states[1] == states[3],
           "BUS FX doesn't alternate: %s" % states)
+    u.wait(4.5)                                 # the BUS FX display goes after 3.5 s (the user saw it blank)
+    check(u.page() == VAMP and u.lit() > 300, "after the BUS FX display: Vamp's screen blank (%d lit)" % u.lit())
 
 
 def del_alone(u):
@@ -271,7 +277,55 @@ def off_on_side_trips(u):
     check(u.page() == 17, "after Vamp, PATTERN SELECT: page %d" % u.page())
 
 
+def chromatic_scale(u):
+    """In Vamp's chromatic: VALUE press (ENTER) steps the scale, ROLL + wheel the root, as on
+    Roland's chromatic page; Vamp's page stays."""
+    SCALE, ROOT = 0x82E00AE8, 0x82E00AEC        # g_param_store's cached SCALE and root
+    vamp(u)
+    u.key("SHIFT", True)
+    u.wait(0.2)
+    u.pad("4", after=0.2)
+    u.key("SHIFT", False)
+    settle(u)
+    check(u.u32(SCALE) == 0, "scale %d before ENTER" % u.u32(SCALE))
+    u.press("VALUE", after=1.0)                 # (the lights: with scale-pads, Major lights the pads
+    check(u.u32(SCALE) == 1, "ENTER in chromatic: scale %d, not Major" % u.u32(SCALE))  # as Chrom, stock too)
+    root = u.u32(ROOT)
+    u.key("ROLL", True)
+    u.wait(0.2)
+    u.turn(1, after=0.4)
+    u.key("ROLL", False)
+    check(u.u32(ROOT) == (root + 1) % 12 or u.u32(ROOT) == root + 1,
+          "ROLL + wheel: root %d, was %d" % (u.u32(ROOT), root))
+    settle(u)
+    check(u.page() == VAMP, "page %d, not Vamp's" % u.page())
+
+
+def rec_setting(u):
+    """REC is SINGLE / CHORD / OFF on CTRL 2 (the user, 2026-12-19); OFF: a riff makes no loop."""
+    vamp(u)
+    u.knob("CTRL 2", 4095)                      # the knob takes over only once it has moved;
+    u.knob("CTRL 2", 2048)                      # the reading is inverted: 4095 = fully left
+    u.wait(0.5)
+    check(vamp_u8(u, "chords") == 1 and vamp_u8(u, "recording") == 1,
+          "CTRL 2 middle: chords %d recording %d, not CHORD" % (vamp_u8(u, "chords"), vamp_u8(u, "recording")))
+    u.knob("CTRL 2", 0)
+    u.wait(0.5)
+    check(vamp_u8(u, "recording") == 0, "CTRL 2 right: still recording")
+    riff(u, ["1", "2", "3", "2", "5", "2", "3", "2"])
+    u.wait(1.5)
+    check(vamp_u8(u, "looping") == 0, "REC OFF: the riff made a loop")
+    u.press("REC", after=1.0)
+    check(u.page() == VAMP and vamp_u8(u, "recording") == 0, "REC: page %d, recording %d (REC is free now)"
+          % (u.page(), vamp_u8(u, "recording")))
+    u.knob("CTRL 2", 4095)
+    u.wait(0.5)
+    check(vamp_u8(u, "recording") == 1 and vamp_u8(u, "chords") == 0, "CTRL 2 left: not SINGLE")
+
+
 TESTS = {
+    "rec_setting": rec_setting,
+    "chromatic_scale": chromatic_scale,
     "side_trips_off": off_on_side_trips,
     "pause": pause,
     "roland_off": roland_off,

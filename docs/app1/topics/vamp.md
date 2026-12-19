@@ -52,7 +52,7 @@ the last column.
 |---|---|---|---|
 | BANK B + BANK C | Enter Vamp, from the normal screen, so a loop can also start with a beat. Like the [tuner](tuner.md) on A + B | yes | |
 | EXIT | "Save to pattern?"; EXIT again leaves without saving | yes | `q` |
-| REC | REC / REHEARSAL: is what you play recorded into the loop? | yes | `r` |
+| REC | Nothing since 2026-12-19 (the user): REC on/off is OFF on the REC setting (CTRL 2, REC SETTING); Roland's sampling stays off | no | |
 | DEL (held) + BANK A–E | Clear that track (built 2026-12-18, see "Tracks") | yes | Enter: selected track |
 | DEL + SHIFT, SHIFT + DEL | Clear all tracks and the tempo | yes | |
 | DEL + pad | Delete that pad's notes (on the chromatic page: that note) from the selected track | yes | |
@@ -61,9 +61,9 @@ the last column.
 | COPY | x2 | yes | `x` |
 | SHIFT + PATTERN SELECT | Undo (printed on the device); built, see "Undo" | yes | none |
 | SHIFT + HOLD | Pause (printed on the device): the loop stops where it is, its notes go off, the page shows PAUSED; again, it goes on from that spot. Pads still play while paused, nothing is recorded. Built 2026-12-18, emulator-tested | yes | VAMP: PAUSE / PLAY |
-| REC SETTING | SINGLE / CHORD | yes | `c` |
+| REC SETTING | SINGLE → CHORD → OFF (OFF: rehearsal, nothing is recorded into the loop) | yes | `c` |
 | CTRL 1 | Empty track: hint AUTO, 4/4, 3/4. With notes: SWING of the selected track (built, see "Swing") | yes | `m` |
-| CTRL 2 | REC: SINGLE / CHORD, as REC SETTING (since 2026-12-18 round 4, the user's wish) | yes | |
+| CTRL 2 | REC: SINGLE / CHORD / OFF, as REC SETTING (round 4; OFF since 2026-12-19, the user's wish). The screen's corner no longer says REC | yes | |
 | SHIFT + CTRL 1 | GRID of the selected track: AUTO, 4, 4.3, 8, 8.3, 16, 16.3, 32 (the second knob page, shown while SHIFT is held) | yes | |
 | CTRL 3 | QUANT (strength) of the selected track | yes | `--quantize` |
 | VALUE wheel on an empty track | Record mode, in this order: ONCE, TWICE, ONCE + RESTS; small arrows at the edges show where it can go | yes | `o` |

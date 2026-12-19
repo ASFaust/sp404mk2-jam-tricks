@@ -28,7 +28,7 @@ from test_vamp_pages import riff, vamp
 
 ACTIVE = 0x83FEF104
 TOP = 1
-SETTLE = 2.6                    # a pop-up is 2 s
+SETTLE = 4.5                    # a pop-up is 2 s, the BUS FX display 3.5 s
 KEYS_ALL = sorted(k for k in KEYS if k != "SHIFT")
 ACTIONS = KEYS_ALL + ["SHIFT+" + k for k in KEYS_ALL] + ["wheel -1", "wheel +1"]
 

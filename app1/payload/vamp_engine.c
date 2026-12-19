@@ -60,6 +60,7 @@ void vamp_reset(int flush)
     V->plan_for = ++V->plan_asked;      /* nothing to plan */
     V->bare = 0;
     V->recording = 1;
+    V->want_rec = 1;
     V->cmd_start = V->cmd_stop = V->cmd_clear = 0;
     V->double_done = V->double_asked;
     V->rec_done = V->rec_asked;
