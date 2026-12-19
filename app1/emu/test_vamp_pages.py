@@ -139,21 +139,41 @@ def exit_leaves(u):
     check(u.page() == TOP, "after leaving, PITCH/SPEED + EXIT: page %d, not the top screen" % u.page())
 
 
-def chromatic_and_back(u):
+def notes(u):
+    base = BASE + L["tracks"] + L["track_notes"]
+    return [u.u8(base + 24 * i + 21) for i in range(track_n(u))]      # struct vnote: 24 bytes, note at 21
+
+
+def chromatic_on_vamp(u):
+    """SHIFT + pad 4 in Vamp: Roland's Chromatic Mode on Vamp's own page (a C in the corner); a riff
+    is then one sample at its pitches. Off again when Vamp ends."""
     base = vamp(u)
     u.key("SHIFT", True)
     u.wait(0.2)
     u.pad("4", after=0.2)
     u.key("SHIFT", False)
+    settle(u)
+    check(u.page() == VAMP, "SHIFT + pad 4: page %d, not Vamp's" % u.page())
+    check(u.lit() != base, "no C on Vamp's page")
+    u.key("REMAIN", True)                       # REMAIN + wheel: the voices, as on Roland's chromatic page
+    u.wait(0.2)
+    u.turn(1, after=0.2)
+    popup = u.u32(0x805922AC + 8)
+    u.key("REMAIN", False)
+    check(0 < popup < 0x80000000, "REMAIN + wheel: no voices pop-up (%08x)" % popup)
+    settle(u)
+    check(u.page() == VAMP, "REMAIN + wheel: page %d" % u.page())
+    riff(u, ["1", "2", "3", "2", "5", "2", "3", "2"])
     u.wait(1.5)
-    check(u.page() == CHROMATIC, "SHIFT + pad 4: page %d, not the chromatic page" % u.page())
-    corner = []                         # Vamp's counter, bottom right: there in every frame
-    for _ in range(30):
-        corner.append(sum(r[90:].count("#") for r in u.screen()[49:64]))
-        u.wait(0.05)
-    check(min(corner) > 10 and len(set(corner)) == 1, "the chromatic page's VAMP text flickers: %s" % corner)
-    u.press("EXIT")
-    back_to_vamp(u, base, "chromatic, EXIT")
+    ns = notes(u)
+    check(len(ns) >= 8 and all(n != 0xFF for n in ns), "chromatic: the loop's notes are %s" % ns)
+    u.press("EXIT", after=2)
+    check(u.page() == TOP, "EXIT: page %d" % u.page())
+    u.combo("B/G", "C/H", after=3)
+    riff(u, ["1", "2", "3", "2", "5", "2", "3", "2"])
+    u.wait(1.5)
+    ns = notes(u)
+    check(len(ns) >= 8 and all(n == 0xFF for n in ns), "chromatic stayed on after Vamp: notes %s" % ns)
 
 
 def loop_forms(u):
@@ -205,7 +225,33 @@ def pause(u):
     check(vamp_u8(u, "looping") == 1 and track_n(u) == n, "the loop changed over the pause (%d notes, %d before)" % (track_n(u), n))
 
 
+def off_on_side_trips(u):
+    """Pattern select and copy are off on Roland's pages too while Vamp runs (the explorer reached
+    them); REC on RESAMPLE's page still starts sampling; after Vamp, PATTERN SELECT works again."""
+    vamp(u)
+    u.combo("SHIFT", "PITCH/SPEED", after=1.5)
+    side = u.page()
+    check(side != VAMP, "SHIFT + PITCH/SPEED: no page")
+    u.press("PATTERN SELECT", after=1.5)
+    check(u.page() == side, "PATTERN SELECT from page %d: page %d" % (side, u.page()))
+    u.press("EXIT", after=2)
+    u.press("RESAMPLE", after=1.5)
+    u.press("COPY", after=1.5)
+    check(u.page() == 14, "COPY on RESAMPLE's page: page %d" % u.page())
+    u.press("REC", after=1.5)
+    check(u.page() == 13, "REC on RESAMPLE's page: page %d, not sampling (13)" % u.page())
+    for _ in range(3):
+        if u.page() == VAMP:
+            break
+        u.press("EXIT", after=2)
+    check(u.page() == VAMP, "not back in Vamp: page %d" % u.page())
+    u.press("EXIT", after=2)
+    u.press("PATTERN SELECT", after=1.5)
+    check(u.page() == 17, "after Vamp, PATTERN SELECT: page %d" % u.page())
+
+
 TESTS = {
+    "side_trips_off": off_on_side_trips,
     "pause": pause,
     "roland_off": roland_off,
     "loop": loop_forms,
@@ -217,7 +263,7 @@ TESTS = {
     "del_alone": del_alone,
     "shift_del": shift_del,
     "exit": exit_leaves,
-    "chromatic": chromatic_and_back,
+    "chromatic": chromatic_on_vamp,
 }
 
 

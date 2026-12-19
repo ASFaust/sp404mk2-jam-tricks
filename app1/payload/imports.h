@@ -23,6 +23,7 @@
     X(UI_RequestPage,               0x800DA599) \
     X(UI_RequestPage_one,           0x800DA5A1) /* inside it, after 'cmp r0, #1; bne': the top screen */ \
     X(UI_RequestPage_other,         0x800DA5B1) /* where that bne goes: any other page */ \
+    X(UI_DispatchMessage_cont,      0x8003B539) /* after its first 3 instructions (hook_ui_message) */ \
     X(UI_RequestBack,               0x800D1389) \
     X(UI_RequestRebuild,            0x800C15B9) \
     X(UI_SetTickInterval,           0x800C7DA1) \

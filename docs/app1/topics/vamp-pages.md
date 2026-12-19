@@ -13,7 +13,9 @@ Agreed with the user: Vamp is more than one more page.
 2. **Roland's pages are side trips:** START/END, PITCH/SPEED, RESAMPLE, the effect displays, the
    chromatic page, ... Every way out of them leads back to Vamp's page.
 3. **Some of Roland's features are off** in Vamp: sampling (REC, SHIFT + REC), copy (COPY,
-   SHIFT + COPY), pattern select. REC and COPY are Vamp's own.
+   SHIFT + COPY), pattern select. REC and COPY are Vamp's own. On Roland's pages while Vamp runs,
+   PATTERN SELECT and COPY do nothing (`hook_ui_message`); REC there stays (resampling).
+   Chromatic is on Vamp's own page (SHIFT + pad 4), not Roland's chromatic page.
 4. **One way out:** EXIT on Vamp's page (with SHIFT or DEL held too). It stops the loop.
 
 How it is kept:

@@ -236,6 +236,27 @@ hook_sub_pad4:
 /* UI_RequestPage (0x800DA598), patch vamp: its first 8 bytes ('push {r4, lr}; mov r4, r0;
    cmp r0, #1; bne') replaced by a jump here. vamp_page_request (vamp.c) may turn a request for the
    top screen into one for Vamp's page; then Roland's code goes on as the bne would have. */
+/* UI_DispatchMessage (0x8003B530, every key, encoder, knob message, before any page): its first
+   8 bytes ('ldrsh.w r1, [r0]; subs r1, #5; cmp r1, #0x20') replaced by a jump here. vamp_ui_message
+   (vamp.c) returns 1 for a key Vamp turns off on Roland's pages; then the message goes nowhere. */
+        .global hook_ui_message
+        .thumb_func
+hook_ui_message:
+        push    {r0, lr}
+        bl      vamp_ui_message
+        mov     r1, r0
+        pop     {r0, lr}
+        cbz     r1, 1f
+        movs    r0, #0
+        bx      lr
+1:      ldrsh.w r1, [r0]
+        subs    r1, #5
+        cmp     r1, #0x20
+        ldr     r12, =imp_UI_DispatchMessage_cont
+        ldr.w   pc, [r12]
+
+        .ltorg
+
         .global hook_request_page
         .thumb_func
 hook_request_page:

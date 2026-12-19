@@ -471,6 +471,10 @@ def vamp(sym):
          bytes.fromhex("dff800f0") + word(sym["hook_sub_pad"] | 1),
          "PadEvent_Handle, SUB PAD: 'movs r0, #0xa0; mov r1, r5; bl Pad_PlayCurrent' -> 'ldr.w pc, [pc]' + "
          "address of hook_sub_pad (a rest in ONCE + RESTS, without the sound)"),
+        (0x8003B530, bytes.fromhex("b0f90010" + "0539" + "2029"),
+         bytes.fromhex("dff800f0") + word(sym["hook_ui_message"] | 1),
+         "UI_DispatchMessage: 'ldrsh.w r1, [r0]; subs r1, #5; cmp r1, #0x20' -> 'ldr.w pc, [pc]' + address "
+         "of hook_ui_message (pattern select and copy are off on Roland's pages while Vamp runs)"),
         (0x800DA598, bytes.fromhex("10b504460128" + "07d1"),
          bytes.fromhex("dff800f0") + word(sym["hook_request_page"] | 1),
          "UI_RequestPage: 'push {r4, lr}; mov r4, r0; cmp r0, #1; bne' -> 'ldr.w pc, [pc]' + address of "

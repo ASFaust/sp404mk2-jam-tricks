@@ -268,6 +268,12 @@ void chrom_limit_trigger(int type, int pad, volatile uint32_t *note)
 }
 
 /* Chromatic page vtable slot 0xD8 (word 0x802214CC), patches scale-pads* and chrom-voices. */
+/* vamp.c, chromatic on Vamp's page: REMAIN and REMAIN + wheel as on the chromatic page. 1 = taken. */
+int chrom_voices_key(void *page, int key)
+{
+    return chrom_voices && voices_on_key(page, key);
+}
+
 int hook_chrom_on_key(void *page, int key)
 {
     int r = 0;

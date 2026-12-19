@@ -115,7 +115,8 @@ time, each with its key map checked, rather than letting everything through and 
 4. ~~**BUS FX toggles properly**~~ Fixed 2026-12-18 (emulator test `bus_fx`): Vamp passed its release
    too, and Roland's handler toggled back. Was: **BUS FX toggles properly** on Vamp's own page (it does on the chromatic page; on Vamp's page it
    doesn't toggle right).
-5. **Chromatic pads on Vamp's own page.** Only inside Vamp: Vamp's screen stays the main screen (the
+5. ~~**Chromatic pads on Vamp's own page.**~~ Built 2026-12-19 (emulator test `chromatic`), see
+   round 6 item 4. Was: **Chromatic pads on Vamp's own page.** Only inside Vamp: Vamp's screen stays the main screen (the
    user likes its layout, not the stock chromatic one), and the pads can be switched to chromatic
    there, shown by a small "C". To make room, the status says "REC" while recording and nothing when
    not (instead of "REC OFF"). Roland's chromatic screen stays as it is, outside Vamp and in it.
@@ -179,7 +180,16 @@ Everything from 2026-12-17/18 night and since, tested on the PC only:
    runs, not only those from pages opened from Vamp.
 3. **Fuzz test in the emulator:** random keys, combos, pads; after each step check the page is
    Vamp's or an allowed one, the screen isn't blank past a pop-up, the loop runs.
-4. **Chromatic in Vamp on SHIFT + pad 4**, overriding Roland's chromatic page while in Vamp.
+4. ~~**Chromatic in Vamp on SHIFT + pad 4**~~ Built 2026-12-19 (emulator test `chromatic`): SHIFT +
+   pad 4 on Vamp's page switches Roland's Chromatic Mode (param `0xBF`, which Roland's pad routine
+   follows) on and off; Vamp's page stays, with a small C in the corner; Roland's chromatic page
+   doesn't open in Vamp any more. The corner says REC while recording, nothing otherwise (was
+   REC OFF). REMAIN and REMAIN + wheel set the voices as on the chromatic page (chrom-voices). Vamp
+   turns Chromatic Mode off when it ends. Open: the octave (Roland's wheel moves the grid; on
+   Vamp's page the wheel is Vamp's), the pads' lights in chromatic.
+7. ~~**Pattern select and copy off on Roland's pages too**~~ while Vamp runs (the explorer reached
+   them from SHIFT + PITCH/SPEED and RESAMPLE): `hook_ui_message` on `UI_DispatchMessage`. REC and
+   DEL stay (REC on RESAMPLE's page starts resampling). Emulator test `side_trips_off`.
 5. ~~**Pause**~~ on SHIFT + HOLD, as printed (the user): built 2026-12-18, emulator test `pause`.
    Stops in place and goes on from there (every track's beat 1 moves by the pause). Mute needs no
    building: Roland's bus mute silences Vamp's notes and the loop keeps time.

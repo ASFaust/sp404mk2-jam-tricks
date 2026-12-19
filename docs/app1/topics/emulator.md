@@ -91,5 +91,9 @@ timing stays with the host tests (`app1/proto/vamp`).
    request:** SHIFT + START/END opens page 8; SHIFT + EXIT there goes to the top screen directly.
    Found by the fuzz test; Vamp's page now opens again.
 
+6. **Pattern select, copy and sampling reachable from Roland's pages inside Vamp** (SHIFT +
+   PITCH/SPEED, then PATTERN SELECT; RESAMPLE, then COPY): found by the explorer (139 screens, 1316
+   transitions at depth 2, 2026-12-19). Pattern select and copy are now off there too.
+
 The tests fail on the build from before these fixes (5 of 9) and pass after. Since then a 10th:
 `loop` (a riff played twice on the pads makes a loop of 8 notes; it keeps running over START/END).

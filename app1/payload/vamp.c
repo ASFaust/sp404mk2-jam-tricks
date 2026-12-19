@@ -47,6 +47,10 @@
 
 #define PAGE_TOP 1
 #define PAGE_CHROMATIC 0x18             /* SHIFT + pad 4 on the top screen */
+#define Param_Get ((int (*)(void *, int, int))IMP(Param_Get))
+#define Param_Set ((void (*)(void *, int, int, int))IMP(Param_Set))
+#define PARAM_STORE ((void *)IMP(g_param_store))
+#define P_CHROMATIC 0xBF                /* Chromatic Mode: Roland's pad routine plays pads chromatic */
 #define PAD_CHROMATIC 3
 #define SMPL_BIT_PARAMS 0x20            /* parameter messages: Roland does nothing if there are none */
 #define SMPL_EVENT_PARAMS 2             /* the event that bit becomes */
@@ -225,6 +229,15 @@ static void bend_tick(void);
 /* From hook_panel_event (meter.c), every 10 ms, on every page */
 static void del_tick(void);
 
+/* Chromatic Mode off again if Vamp turned it on: the top screen's pads play plain */
+static void chrom_end(void)
+{
+    if (V->chrom_on) {
+        V->chrom_on = 0;
+        Param_Set(PARAM_STORE, P_CHROMATIC, 0, -1);
+    }
+}
+
 void vamp_panel_tick(void)
 {
     if (vamp_on && vamp_ready)
@@ -247,6 +260,7 @@ void vamp_panel_tick(void)
         cpage_open(&vamp_page);
     } else if (SHOWN) {                 /* left, by whatever way */
         V->cmd_stop = 1;
+        chrom_end();                    /* Vamp ends, and the chromatic it turned on */
         return;
     }
     vamp_find_poll(V->clock);
@@ -562,7 +576,7 @@ static void vamp_tick(int ms)
     sum = sum * 31 + V->want_swing * 2u + V->want_grid * 256u + (V->looping && T->n == 0);
     sum = sum * 31 + V->chords * 2u + (Key_IsHeld(KEY_SHIFT) != 0) + 4u * (uint32_t)toast_on();     /* SHIFT: the second knob page */
     sum = sum * 31 + V->sel_on * 512u + V->sel * 16u + V->menu * 4u + V->item;
-    sum = sum * 31 + V->track * 64u + V->muted;
+    sum = sum * 31 + V->track * 64u + V->muted + 8192u * V->chrom_on;
     for (int k = 0; k < TRACKS; k++)
         sum = sum * 2 + (V->tracks[k].n != 0);
     if (cells) {
@@ -713,6 +727,11 @@ static void draw_listening(cpage_ctx *ctx)
     }
     gfx_font(ctx, FONT_BB1);
     gfx_text_centred(ctx, GFX_W / 2, 25, buf);
+    if (V->chrom_on) {
+        gfx_font(ctx, FONT_3X5);
+        gfx_text_right(ctx, GFX_W - 1, 58, "C");
+        gfx_font(ctx, FONT_BB1);
+    }
     if (V->recording && buf[0] != 'I') {        /* the record mode: where the wheel can go */
         int pos = mode_pos(V->want_once);
         if (pos > 0)
@@ -1009,10 +1028,12 @@ static void vamp_draw(cpage_ctx *ctx)
                 *q = 0;
                 gfx_text_right(ctx, GFX_W - 1, 58, len);
             }
-            else if (V->paused)
-                gfx_text_right(ctx, GFX_W - 1, 58, "PAUSED");
-            else if (!V->recording)
-                gfx_text_right(ctx, GFX_W - 1, 58, "REC OFF");
+            else {                      /* the user's: REC while recording, else nothing; C: chromatic */
+                char st[12], *q = put(st, V->paused ? "PAUSED" : V->recording ? "REC" : "");
+                q = put(q, V->chrom_on ? (q > st ? "  C" : "C") : "");
+                *q = 0;
+                gfx_text_right(ctx, GFX_W - 1, 58, st);
+            }
             draw_tracks(ctx);
             if (V->sel_on && V->menu == MENU_OPEN)
                 draw_menu(ctx);
@@ -1044,11 +1065,18 @@ static void delete_pad(int pad)
     popup("PAD DELETED", POPUP_MS);
 }
 
+int chrom_voices_key(void *page, int key);      /* chrom.c */
+
 static int vamp_pad(void *page, int down, int pad, int velocity)
 {
     if (down && pad == PAD_CHROMATIC && Key_IsHeld(KEY_SHIFT)) {
+        /* Chromatic on Vamp's own page (backlog round 6, the user): Roland's Chromatic Mode, which
+           Page_HandlePad below follows; Vamp's page stays. Roland's chromatic page isn't opened. */
         splash_end();
-        UI_RequestPage(PAGE_CHROMATIC); /* Roland's pad code opens it only from a fixed list of pages */
+        int on = !Param_Get(PARAM_STORE, P_CHROMATIC, -1);
+        Param_Set(PARAM_STORE, P_CHROMATIC, on, -1);
+        V->chrom_on = (uint8_t)on;
+        show(on ? "VAMP: CHROMATIC" : "VAMP: PADS", 1);
         return 1;
     }
     if (Key_IsHeld(KEY_DEL)) {          /* DEL + pad: its notes leave the track; it doesn't sound */
@@ -1151,6 +1179,34 @@ static int blocked(int key)
     return key == KEY_PATTERN_SELECT || key == KEY_REC || key == KEY_COPY;
 }
 
+/* hooks.S hook_ui_message: every UI message before any page (UI task). While Vamp runs, Roland's
+   pages other than Vamp's and the chromatic page (both take these keys themselves) don't get
+   PATTERN SELECT and COPY: pattern select and copy are off in Vamp (the user, 2026-12-18; the
+   explorer reached them from SHIFT + PITCH/SPEED and RESAMPLE). REC and DEL stay: on RESAMPLE's page
+   REC starts the resampling. 1 = swallowed. */
+int vamp_ui_message(const int16_t *msg)
+{
+    int type = msg[0], key = msg[1];
+    if ((type != 5 && type != 6) || key < 0 || key >= 96)
+        return 0;
+    uint32_t bit = 1u << (key & 31), *w = &V->swallowed[key >> 5];
+    if (type == 6) {                    /* the release of a swallowed press */
+        if (!vamp_ready || !(*w & bit))
+            return 0;
+        *w &= ~bit;
+        return 1;
+    }
+    if (!vamp_on || !vamp_ready || V->cmd_start || V->cmd_stop)
+        return 0;
+    if (key != KEY_PATTERN_SELECT && key != KEY_COPY)
+        return 0;
+    int page = UI_GetCurrentPage();
+    if (page == CPAGE_HOST_ID || page == PAGE_CHROMATIC || page == PAGE_TOP)
+        return 0;
+    *w |= bit;
+    return 1;
+}
+
 /* hooks.S hook_request_page, from UI_RequestPage(id), the UI task. A Roland page opened from Vamp
    (START/END, RESAMPLE, ...) that leaves by asking for the top screen comes back to Vamp instead,
    as the pages that go "back" do (found in the emulator, 2026-12-18). Vamp's own EXIT goes back. */
@@ -1221,9 +1277,14 @@ static int vamp_key_down(int key)
         if (edit_exit())
             return 1;
         V->cmd_stop = 1;
+        chrom_end();                    /* Vamp ends, and the chromatic it turned on */
         return 0;                       /* page.c: back */
     }
     if (sample_row_key(1, key))
+        return 1;
+    if (V->chrom_on && !Page_HasEfxEdit(cpage_object())     /* chromatic: the voices, as on */
+            && (key == KEY_REMAIN || ((key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) && Key_IsHeld(KEY_REMAIN)))
+            && chrom_voices_key(cpage_object(), key))        /* Roland's chromatic page */
         return 1;
     if (vamp_ready && !V->cmd_start && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
