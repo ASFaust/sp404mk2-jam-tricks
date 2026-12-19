@@ -96,6 +96,9 @@ class Explorer:
             for i, a in enumerate(actions):
                 do(u, a)
                 h, page, rows, active = state(u, self.loop)
+                if problems(page, rows, active):    # the moment a pop-up closes is blank: look again
+                    u.wait(1.5)
+                    h, page, rows, active = state(u, self.loop)
                 with self.lock:
                     self.edges[here + " " + a] = h
                 if self.add(h, page, rows, active, path + [a]):
