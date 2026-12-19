@@ -410,3 +410,19 @@ void chrom_bend_push(int cents)
         return;
     Voice_PushParam(0, pad, 0x74, (chrom_voices ? PadStore_Get(PAD_STORE, 0x74, pad) : 0) + cents);
 }
+
+/* vamp.c, chromatic on Vamp's page: SHIFT + wheel moves the grid a semitone, as SHIFT + wheel on
+   Roland's chromatic page does (ChromPage_OnKey: Param_Step of 0xC0 by -1 / +1 for keys 0x3F / 0x40;
+   vamp.c turns it round, so that the wheel up plays higher). */
+void chrom_offset_step(int dir)
+{
+    Param_Step(PARAM_STORE, CHROM_SCROLL, dir, 0, -1);
+    if (chrom_layout)
+        inkey_update();                         /* the scale-pads layout follows the offset */
+}
+
+/* The grid's offset as the pads play it (semi = table - offset) */
+int chrom_offset_now(void)
+{
+    return CHROM_OFFSET;
+}

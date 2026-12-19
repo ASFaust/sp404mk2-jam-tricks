@@ -23,6 +23,10 @@
 #define TopScreen_HandleKey ((int (*)(void *, int, int))IMP(TopScreen_HandleKey))
 #define PickStore_Get ((int (*)(void *, int, int))IMP(PickStore_Get))
 #define PICK_STORE ((void *)IMP(g_pick_store))
+#define PickStore_Set ((void (*)(void *, int, int, int))IMP(PickStore_Set))
+#define PICK_LIGHTS 0x32                /* the pad lights' mode: 1 top screen, 0x1E chromatic (emulator) */
+#define LIGHTS_TOP 1
+#define LIGHTS_CHROMATIC 0x1E
 #define Page_HasEfxEdit ((int (*)(void *))IMP(Page_HasEfxEdit))
 #define Ctx_Begin ((void (*)(cpage_ctx *))IMP(Ctx_Begin))      /* saves the surface state */
 #define Ctx_End ((void (*)(cpage_ctx *))IMP(Ctx_End))
@@ -51,6 +55,9 @@
 #define Param_Set ((void (*)(void *, int, int, int))IMP(Param_Set))
 #define PARAM_STORE ((void *)IMP(g_param_store))
 #define P_CHROMATIC 0xBF                /* Chromatic Mode: Roland's pad routine plays pads chromatic */
+int chrom_voices_key(void *page, int key);      /* chrom.c */
+void chrom_offset_step(int dir);                /* chrom.c */
+int chrom_offset_now(void);                     /* chrom.c */
 #define PAD_CHROMATIC 3
 #define SMPL_BIT_PARAMS 0x20            /* parameter messages: Roland does nothing if there are none */
 #define SMPL_EVENT_PARAMS 2             /* the event that bit becomes */
@@ -235,8 +242,22 @@ static void chrom_end(void)
     if (V->chrom_on) {
         V->chrom_on = 0;
         Param_Set(PARAM_STORE, P_CHROMATIC, 0, -1);
+        if (PickStore_Get(PICK_STORE, PICK_LIGHTS, 0) == LIGHTS_CHROMATIC)
+            PickStore_Set(PICK_STORE, PICK_LIGHTS, LIGHTS_TOP, 0);
     }
 }
+
+/* Chromatic on Vamp's page: the pads lit as on Roland's chromatic page (the user). Roland's pad
+   lights follow pick 0x32 (FUN_80025EA8: 0x1E = the chromatic colours, scale and root included);
+   the chromatic page has it at 0x1E, and Roland's pad routine puts it back to 1 now and then. */
+static void chrom_lights(void)
+{
+    if (V->chrom_on && UI_GetCurrentPage() == CPAGE_HOST_ID && !Page_HasEfxEdit(cpage_object())
+            && PickStore_Get(PICK_STORE, PICK_LIGHTS, 0) == LIGHTS_TOP)
+        PickStore_Set(PICK_STORE, PICK_LIGHTS, LIGHTS_CHROMATIC, 0);
+}
+
+static void offset_tick(void);
 
 void vamp_panel_tick(void)
 {
@@ -250,6 +271,8 @@ void vamp_panel_tick(void)
         V->shift_lit = (uint8_t)lit;    /* and hook_bank_lights puts the tracks over them or not */
         REDRAW_FLAGS |= 8;
     }
+    offset_tick();
+    chrom_lights();
     int page = UI_GetCurrentPage();
     if (page != PAGE_TOP)
         SHOWN = 1;
@@ -612,6 +635,24 @@ static char *put_int(char *p, uint32_t v)
     while (n)
         *p++ = d[--n];
     return p;
+}
+
+/* After SHIFT + wheel in chromatic: the transpose it plays, once the parameter task has applied the
+   step (or 0.2 s on, at the end of the range) */
+static void offset_tick(void)
+{
+    if (!V->offset_at)
+        return;
+    int off = chrom_offset_now();
+    if (off == V->offset_before && (uint32_t)(V->clock - V->offset_at) < (uint32_t)TK(0.2f))
+        return;
+    V->offset_at = 0;
+    char text[20], *p = put(text, "TRANSPOSE ");
+    int t = -off;                       /* semi = table - offset */
+    *p++ = t < 0 ? '-' : '+';
+    p = put_int(p, (uint32_t)(t < 0 ? -t : t));
+    *p = 0;
+    toast(text);
 }
 
 #define BAR_H 15                        /* the settings on top, with their line */
@@ -1065,8 +1106,6 @@ static void delete_pad(int pad)
     popup("PAD DELETED", POPUP_MS);
 }
 
-int chrom_voices_key(void *page, int key);      /* chrom.c */
-
 static int vamp_pad(void *page, int down, int pad, int velocity)
 {
     if (down && pad == PAD_CHROMATIC && Key_IsHeld(KEY_SHIFT)) {
@@ -1263,6 +1302,23 @@ static void wheel(int dir)
     cpage_redraw();
 }
 
+/* Chromatic on Vamp's page, the wheel (as keys or as encoder turns): SHIFT + wheel moves the grid a
+   semitone (the user), REMAIN + wheel the voices as on Roland's chromatic page. 1 = taken. */
+static int chrom_wheel(int key)
+{
+    if (!V->chrom_on || !vamp_ready || V->cmd_start || Page_HasEfxEdit(cpage_object()))
+        return 0;
+    if (Key_IsHeld(KEY_REMAIN))
+        return chrom_voices_key(cpage_object(), key);
+    if (!Key_IsHeld(KEY_SHIFT))
+        return 0;
+    if (!V->offset_at)
+        V->offset_before = (int16_t)chrom_offset_now();
+    chrom_offset_step(key == KEY_WHEEL_UP ? -1 : 1);       /* up = higher: semi = table - offset */
+    V->offset_at = V->clock | 1;        /* offset_tick shows where it is */
+    return 1;
+}
+
 static int vamp_key_down(int key)
 {
     if (SPLASH)
@@ -1276,6 +1332,12 @@ static int vamp_key_down(int key)
         }
         if (edit_exit())
             return 1;
+        if (V->chrom_on) {              /* the user: EXIT leaves chromatic first, then Vamp */
+            chrom_end();
+            show("VAMP: PADS", 1);
+            redraw_all();
+            return 1;
+        }
         V->cmd_stop = 1;
         chrom_end();                    /* Vamp ends, and the chromatic it turned on */
         return 0;                       /* page.c: back */
@@ -1283,8 +1345,10 @@ static int vamp_key_down(int key)
     if (sample_row_key(1, key))
         return 1;
     if (V->chrom_on && !Page_HasEfxEdit(cpage_object())     /* chromatic: the voices, as on */
-            && (key == KEY_REMAIN || ((key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) && Key_IsHeld(KEY_REMAIN)))
+            && key == KEY_REMAIN
             && chrom_voices_key(cpage_object(), key))        /* Roland's chromatic page */
+        return 1;
+    if ((key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) && chrom_wheel(key))
         return 1;
     if (vamp_ready && !V->cmd_start && !Key_IsHeld(KEY_SHIFT) && !Page_HasEfxEdit(cpage_object())) {
         if (key == KEY_WHEEL_DOWN || key == KEY_WHEEL_UP) {
@@ -1335,6 +1399,8 @@ static int vamp_key_down(int key)
 /* The wheel as an encoder message, in case it doesn't come as keys on our page (not known yet) */
 static int vamp_encoder(int index, int delta)
 {
+    if (index == 0 && delta && chrom_wheel(delta > 0 ? KEY_WHEEL_UP : KEY_WHEEL_DOWN))
+        return 1;                       /* chromatic: SHIFT / REMAIN + wheel (the emulator's wheel) */
     if (index != 0 || V->wheel_keys || !vamp_ready || V->cmd_start || Key_IsHeld(KEY_SHIFT)
             || Page_HasEfxEdit(cpage_object()))
         return 0;

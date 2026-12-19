@@ -145,7 +145,8 @@ def run_steps(u, rng, steps, log):
                 if u.u32(ACTIVE) and u.page() == TOP:
                     raise Broke("rule 1: the top screen while Vamp is on (ACTIVE %08x, Vamp's page object %08x)"
                                 % (u.u32(ACTIVE), u.u32(ACTIVE + 4)))
-            if on0 and not on and not ("EXIT" in what and page0 == VAMP):   # SHIFT/DEL + EXIT: EXIT too
+            exits = what.count("EXIT")          # SHIFT/DEL + EXIT is EXIT too; two EXITs: back to Vamp, out
+            if on0 and not on and not (exits and page0 == VAMP or exits >= 2):
                 raise Broke("rule 4: Vamp ended by %s on page %d" % (what, page0))
             if on and u.u32(BASE + L["clock"]) == clock:
                 raise Broke("rule 3: Vamp's clock stopped")

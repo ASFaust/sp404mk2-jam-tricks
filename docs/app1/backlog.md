@@ -185,8 +185,10 @@ Everything from 2026-12-17/18 night and since, tested on the PC only:
    follows) on and off; Vamp's page stays, with a small C in the corner; Roland's chromatic page
    doesn't open in Vamp any more. The corner says REC while recording, nothing otherwise (was
    REC OFF). REMAIN and REMAIN + wheel set the voices as on the chromatic page (chrom-voices). Vamp
-   turns Chromatic Mode off when it ends. Open: the octave (Roland's wheel moves the grid; on
-   Vamp's page the wheel is Vamp's), the pads' lights in chromatic.
+   turns Chromatic Mode off when it ends. Then (the user, 2026-12-19): SHIFT + wheel transposes
+   a semitone a click (up = higher; "TRANSPOSE +n"); the pads light as on Roland's chromatic page
+   (pick `0x32`, the lights' mode, = `0x1E`; found by diffing the pick store in the emulator; the
+   96 LED messages match the stock page's); EXIT leaves chromatic first, then Vamp.
 7. ~~**Pattern select and copy off on Roland's pages too**~~ while Vamp runs (the explorer reached
    them from SHIFT + PITCH/SPEED and RESAMPLE): `hook_ui_message` on `UI_DispatchMessage`. REC and
    DEL stay (REC on RESAMPLE's page starts resampling). Emulator test `side_trips_off`.

@@ -43,6 +43,7 @@ def riff(u, pads, step=0.25, times=2):
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PATCHES = "no-efx-timeout,scale-pads,chrom-voices,vamp"
 TOP, VAMP, CHROMATIC = 1, 93, 0x18
+LIGHTS = 0x82E015DC                     # pick store 0x32: the pad lights' mode (1 top, 0x1E chromatic)
 
 
 class Fail(Exception):
@@ -155,6 +156,7 @@ def chromatic_on_vamp(u):
     settle(u)
     check(u.page() == VAMP, "SHIFT + pad 4: page %d, not Vamp's" % u.page())
     check(u.lit() != base, "no C on Vamp's page")
+    check(u.u8(LIGHTS) == 0x1E, "the pad lights aren't the chromatic page's (mode %d)" % u.u8(LIGHTS))
     u.key("REMAIN", True)                       # REMAIN + wheel: the voices, as on Roland's chromatic page
     u.wait(0.2)
     u.turn(1, after=0.2)
@@ -167,6 +169,25 @@ def chromatic_on_vamp(u):
     u.wait(1.5)
     ns = notes(u)
     check(len(ns) >= 8 and all(n != 0xFF for n in ns), "chromatic: the loop's notes are %s" % ns)
+    u.combo("SHIFT", "DEL", after=0.5)         # SHIFT + wheel up 2: the same riff 2 semitones up
+    settle(u)
+    u.key("SHIFT", True)
+    u.wait(0.2)
+    u.turn(1, after=0.2)
+    u.turn(1, after=0.4)
+    shown = u.screen()
+    u.key("SHIFT", False)
+    settle(u)
+    check(u.page() == VAMP, "SHIFT + wheel: page %d" % u.page())
+    riff(u, ["1", "2", "3", "2", "5", "2", "3", "2"])
+    u.wait(1.5)
+    up = notes(u)
+    check(len(up) == len(ns) and all(b - a == 2 for a, b in zip(ns, up)),
+          "SHIFT + wheel up twice: notes %s, before %s (2 semitones up expected)" % (up, ns))
+    check(any("#" in r for r in shown[20:44]), "SHIFT + wheel: no TRANSPOSE box")
+    u.press("EXIT", after=2)                    # the user: EXIT leaves chromatic first
+    check(u.page() == VAMP, "EXIT in chromatic: page %d, not Vamp's" % u.page())
+    check(u.u8(LIGHTS) == 1, "EXIT in chromatic: pad lights still chromatic (mode %d)" % u.u8(LIGHTS))
     u.press("EXIT", after=2)
     check(u.page() == TOP, "EXIT: page %d" % u.page())
     u.combo("B/G", "C/H", after=3)

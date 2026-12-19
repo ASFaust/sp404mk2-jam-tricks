@@ -52,7 +52,7 @@ static int smpl(void *t, int e) { (void)t; (void)e; return 0; }
 #define IMP_DEF(name, value) const uint32_t imp_##name = (uint32_t)(value);
 IMP_DEF(UI_RequestPage, nop) IMP_DEF(UI_GetCurrentPage, get_page) IMP_DEF(Key_IsHeld, key_is_held)
 IMP_DEF(Page_HandlePad, zero) IMP_DEF(TopScreen_HandleKey, zero) IMP_DEF(TopScreen_KeyDown, zero)
-IMP_DEF(TopScreen_KeyUp, zero) IMP_DEF(g_popup, popup_state) IMP_DEF(Param_Get, zero) IMP_DEF(Param_Set, zero)
+IMP_DEF(TopScreen_KeyUp, zero) IMP_DEF(g_popup, popup_state) IMP_DEF(Param_Get, zero) IMP_DEF(Param_Set, zero) IMP_DEF(PickStore_Set, zero)
 IMP_DEF(g_param_store, &redraw_flags) IMP_DEF(PickStore_Get, zero)
 IMP_DEF(g_pick_store, pick) IMP_DEF(Page_HasEfxEdit, zero) IMP_DEF(EfxEdit_OpenOn, nop)
 IMP_DEF(Knob_ToEffect, zero) IMP_DEF(Efx_Get, zero) IMP_DEF(g_efx, efx) IMP_DEF(g_efx_mfx_shown, efx)
@@ -72,6 +72,8 @@ void cpage_close(void) {}
 const struct cpage *cpage_current(void) { return &vamp_page; }
 const struct cpage *cpage_requested(void) { return &vamp_page; }
 int chrom_voices_key(void *page, int key) { return 0; }
+void chrom_offset_step(int dir) { }
+int chrom_offset_now(void) { return 0; }
 void *cpage_object(void) { return pick; }
 void gfx_color(cpage_ctx *c, uint32_t rgb) { (void)c; color = rgb != 0; }
 void gfx_font(cpage_ctx *c, int f) { (void)c; printf("font %d\n", f); }

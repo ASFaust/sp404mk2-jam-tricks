@@ -57,6 +57,7 @@
     X(PadStore_Set,                 0x800DA721) \
     X(g_pick_store,                 0x82E01144) \
     X(PickStore_Get,                0x800D94D9) \
+    X(PickStore_Set,                0x800DD0C1) /* (store, id, value, index) */ \
     X(SampleInfo_ForPad,            0x800D8999) \
     /* chromatic mode (chrom.c, inkey.c, hooks.S) */ \
     X(ChromPage_OnKey,              0x801120D9) \

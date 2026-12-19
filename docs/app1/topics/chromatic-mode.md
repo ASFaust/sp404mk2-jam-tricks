@@ -108,7 +108,12 @@ mode (shift by degrees or by rows), and how far below the sample's pitch the gri
 
 ## Open questions
 
-- Where does the function containing `0x80028270` start, and is it really the pad lights?
+- ~~Where does the function containing `0x80028270` start, and is it really the pad lights?~~
+  Yes (2026-12-19): `FUN_80025EA8`, Roland's pad-light routine. It switches on the lights' mode,
+  pick store `0x32` (`0x82E015DC`): 1 on the top screen, `0x1E` on the chromatic page (seen in the
+  emulator), which colours the pads by `g_chrom_semis_lights`, offset, scale and root (in scale
+  `0x111100`, out `0x1F1000`/dark, root and range ends in their own colours). `0x800D4910(pad, bank,
+  colour)` sets one pad's light. Vamp's chromatic sets the mode to `0x1E` (vamp.c `chrom_lights`).
 - Which physical keys are `0x21`, `0x3F`, `0x40`?
 - ~~What range does param `0x9B` give?~~ −12…+12 (`Param_GetRange` case `0x9B` at
   `0x800D38C8`); `0xC0` (offset) is −8…+4, `0xF1` 0…6, `0xF2` 0…11. So only 25 semitones

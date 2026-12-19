@@ -88,6 +88,8 @@ struct vamp {
     volatile int32_t rest_t;
     volatile uint8_t double_asked, rec_asked, undo_asked;  /* presses so far, written by the panel task */
     uint8_t double_done, rec_done, undo_done;       /* and how many of them are dealt with */
+    int16_t offset_before;              /* the panel's: the grid offset before SHIFT + wheel */
+    int32_t offset_at;                  /* and when (our clock | 1), 0 = nothing to show */
     uint8_t chrom_on;                   /* the panel's: Vamp turned Chromatic Mode on (to turn it off when it ends) */
     uint32_t swallowed[3];              /* keys whose press vamp_ui_message swallowed: their release too */
     volatile uint8_t pause_asked;       /* SHIFT + HOLD presses (panel task) */
