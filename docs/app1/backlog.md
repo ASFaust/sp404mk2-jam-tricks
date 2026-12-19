@@ -216,3 +216,15 @@ Everything from 2026-12-17/18 night and since, tested on the PC only:
    (`0x805925A0`), not a pop-up; Vamp redraws when it goes. In test `bus_fx`.
 11. ~~**The chromatic key in the corner**~~ (the user, 2026-12-19): CHROM, or root and scale (D MIN,
    F# PENT MAJ) in the small font, where REC was.
+12. ~~**LENGTH is a bar's beats**~~ (the user, 2026-12-19: a bar is one letter, a beat one beat in
+   it, LENGTH changes the bar's meter). Only the selected bar, like REVERSE: if its letter is
+   shared it gets one of its own (or that of a bar it now equals: same notes and beats). Shorter
+   hides the notes past the new end (kept, back when it is longer again); longer adds empty beats.
+   The old LENGTH (number of bars) is gone: DUPLICATE, DELETE and x2 do that. PC tests
+   `test_edit.py` (absolute times, bars of different lengths).
+13. ~~**PHASE**~~ (the user's "phase shift" / roll): the selected bar's notes a grid step later or
+   earlier per wheel click, round the bar; a press or EXIT ends it. Named PHASE, not ROLL (Roland's
+   ROLL button). PC tests `test_edit.py`.
+14. ~~**Empty TRANSPOSE pop-up**~~ (the user saw it): `toast()` kept a pointer to `offset_tick`'s
+   stack text; it copies the text now (`V->toast_text`). Emulator: the old build shows an empty box,
+   the new one TRANSPOSE +2; test `chromatic` looks inside the box now.

@@ -28,8 +28,10 @@
 enum { MODE_TWICE, MODE_ONCE, MODE_RESTS, MODES };      /* record modes (once, want_once) */
 #define UNDO_BYTES (48 * 1024)          /* vamp_undo.c's journal */
 #define TAKE_ANY 0x7FFFFFFF             /* take_cycle: the open take takes every note */
-enum { EDIT_MOVE = 1, EDIT_DELETE, EDIT_DUPLICATE, EDIT_REVERSE, EDIT_LENGTH };  /* sequence edit, on a part;
-                                           LENGTH: of the whole track, dir = the new number of parts */
+enum { EDIT_MOVE = 1, EDIT_DELETE, EDIT_DUPLICATE, EDIT_REVERSE, EDIT_LENGTH, EDIT_PHASE };  /* sequence
+                                           edit, on a bar. LENGTH: dir = its new number of beats; PHASE: its
+                                           notes a step later (dir 1) or earlier, round the bar */
+#define MAX_BEATS 16                    /* LENGTH: beats in a bar */
 
 struct vnote {                          /* a note of the loop */
     int32_t pos, dur;                   /* pos: raw, pulled to the grid by the quantize strength */
@@ -51,6 +53,7 @@ struct vtrack {
     uint8_t quant, swing, grid;         /* its own: QUANT 0..100 %, SWING 50..75 %, GRID (GRID_*) */
     volatile uint8_t full;
     uint8_t letters[MAX_CELLS];         /* 0 = A */
+    uint8_t lbeats[MAX_CELLS];          /* by letter: its bars' beats (LENGTH); 0 = `beats` */
     struct vnote notes[MAX_NOTES];
 };
 
@@ -141,10 +144,10 @@ struct vamp {
 
     /* sequence edit: the panel task asks (one at a time), SMPL_TASK does it (vamp_edit) */
     volatile uint8_t edit_asked, edit_op, edit_cell;
-    volatile int8_t edit_dir;           /* MOVE: -1 left, 1 right; LENGTH: the new number of parts */
+    volatile int8_t edit_dir;           /* MOVE, PHASE: -1 left, 1 right; LENGTH: the new number of beats */
     uint8_t edit_done;
     uint8_t sel_on, sel, menu, item;    /* the panel task's: a part selected; its menu, moving it, LENGTH */
-    uint8_t want_cells;                 /* the panel task's: LENGTH being chosen */
+    uint8_t want_beats;                 /* the panel task's: LENGTH being chosen */
     uint8_t wheel_keys;                 /* the wheel came as keys 0x3F/0x40: ignore it as an encoder */
     uint8_t shift_lit;                  /* the panel's: BANK lights show the tracks (SHIFT held) */
     uint32_t passed[3];                 /* the panel's: keys whose press went to the top screen's handler */
@@ -152,6 +155,7 @@ struct vamp {
     uint8_t efx_open;                   /* the panel's: Roland's effect display was on Vamp's page */
     volatile uint8_t del_alone;         /* DEL is down and nothing else was pressed with it (yet) */
     const char *toast;                  /* the panel's: a small message over Vamp's page, */
+    char toast_text[24];                /* its text, copied: made-up texts live on the stack */
     int32_t toast_at;                   /* since this clock (0 = none) */
 
     /* undo (vamp_undo.c): a ring of snapshots of the loop */
@@ -209,7 +213,10 @@ int vamp_pass(int32_t now);             /* the selected track's pass number, als
 int32_t vamp_snap(int32_t raw, int finer);      /* where a note plays: QUANT and SWING */
 void vamp_resync(int32_t now);          /* after the notes changed: what is due now counts as played */
 int vamp_edit(int op, int cell, int dir, int32_t now);  /* sequence edit; 0: not possible */
-int vamp_length_notes(int cells);       /* notes the selected track would have with that many parts */
+int vamp_bar_now(int k, int32_t t, int32_t *into);     /* track k's bar at t (and how far into it) */
+int32_t vamp_bar_len(int k, int cell);  /* its length (ticks) */
+int32_t vamp_bars_before(int k, int cell);
+int vamp_bar_beats(int k, int cell);
 void vamp_track_empty(int k);           /* track k: one part, no notes */
 /* vamp_undo.c; SMPL_TASK */
 void vamp_undo_clear(void);

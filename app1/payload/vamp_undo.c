@@ -17,6 +17,7 @@ struct vsnap {
     int32_t cells, n, length, beats, parts, t0, first, usual, tol;
     uint8_t bare, track, joined, unused;      /* joined: undo the entry before it too (SHIFT + DEL) */
     uint8_t letters[MAX_CELLS];
+    uint8_t lbeats[MAX_CELLS];
 };
 
 static void ring_put(uint32_t at, const void *src, uint32_t len)
@@ -72,7 +73,7 @@ void vamp_undo_save(void)
     h.track = V->track;
     h.joined = h.unused = 0;
     for (int i = 0; i < MAX_CELLS; i++)
-        h.letters[i] = T->letters[i];
+        h.letters[i] = T->letters[i], h.lbeats[i] = T->lbeats[i];
     while (V->undo_n && V->undo_used + h.size > UNDO_BYTES)
         drop_oldest();
     uint32_t at = (V->undo_head + V->undo_used) % UNDO_BYTES;
@@ -155,7 +156,7 @@ static int undo_one(int32_t now, int *joined)
     T->tol = h.tol;
     V->bare = h.bare;
     for (int i = 0; i < MAX_CELLS; i++)
-        T->letters[i] = h.letters[i];
+        T->letters[i] = h.letters[i], T->lbeats[i] = h.lbeats[i];
     T->full = 0;
     V->lead = 0;
     V->along = LONG_AGO;

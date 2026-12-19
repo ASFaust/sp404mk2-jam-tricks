@@ -191,6 +191,7 @@ def chromatic_on_vamp(u):
     check(len(up) == len(ns) and all(b - a == 2 for a, b in zip(ns, up)),
           "SHIFT + wheel up twice: notes %s, before %s (2 semitones up expected)" % (up, ns))
     check(any("#" in r for r in shown[20:44]), "SHIFT + wheel: no TRANSPOSE box")
+    check(any("#" in r[18:110] for r in shown[24:37]), "SHIFT + wheel: the TRANSPOSE box is empty")
     u.press("EXIT", after=2)                    # the user: EXIT leaves chromatic first
     check(u.page() == VAMP, "EXIT in chromatic: page %d, not Vamp's" % u.page())
     check(u.u8(LIGHTS) == 1, "EXIT in chromatic: pad lights still chromatic (mode %d)" % u.u8(LIGHTS))

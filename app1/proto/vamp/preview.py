@@ -278,8 +278,11 @@ def scenes():
     s += ["key 63", "t %.3f" % (t + 0.7), "draw moved_left"]
     s += ["key 34", "key 34", "t %.3f" % (t + 0.75), "draw EXIT_twice"]
     s += ["key 64", "key 49"] + ["key 64"] * 4 + ["t %.3f" % (t + 0.76), "draw menu:_LENGTH"]
-    s += ["key 49", "key 63", "key 63", "t %.3f" % (t + 0.77), "draw LENGTH:_wheel_to_3"]
-    s += ["key 49", "key 34", "t %.3f" % (t + 0.78), "draw 3_parts", "chrom chromatic:_x/3"]
+    s += ["key 49", "key 63", "t %.3f" % (t + 0.77), "draw LENGTH:_one_beat_less"]
+    s += ["key 49", "t %.3f" % (t + 0.775), "draw a_shorter_bar"]
+    s += ["key 49"] + ["key 64"] * 5 + ["t %.3f" % (t + 0.78), "draw menu:_PHASE"]
+    s += ["key 49", "key 64", "t %.3f" % (t + 0.785), "draw PHASE:_a_step_later"]
+    s += ["key 49", "key 34", "t %.3f" % (t + 0.79), "draw after_PHASE", "chrom chromatic:_after_edits"]
     s += ["knob 1 70", "knob 2 80", "t %.3f" % (t + 0.8), "draw SWING,_REC_CHORD",
           "shift 1", "knob 1 80", "t %.3f" % (t + 0.82), "draw SHIFT:_GRID_16", "shift 0"]
     s += ["shift 0", "shift 1", "key 20", "shift 0", "t %.3f" % (t + 0.85), "draw undo"]

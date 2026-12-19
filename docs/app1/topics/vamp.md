@@ -286,8 +286,8 @@ Nothing below is built yet. Each step is tested on the PC, committed, and then t
    effect is being edited on the page (`Page_HasEfxEdit`). Device: that the tick runs on this page
    (else the count moves only when Roland redraws), and that nothing else of his is under the title.
 4. **CHANGE LENGTH, a fifth item in the sequence edit menu** (next to MOVE, DELETE, DUPLICATE, REVERSE):
-   choose a number of bars with the wheel. **Built** (PC tests in `test_edit.py`): LENGTH, see "Sequence
-   edit" below.
+   built first as the number of bars; the user meant a bar's beats (2026-12-19), see "Sequence edit"
+   below.
 5. **A third record mode, RESTS:** besides TWICE and ONCE, SUB PAD plays an empty note, a beat that
    lengthens the line with nothing playing. It may make ONCE's silent bar unnecessary; kept as a
    separate mode so the two can be compared. **Built** (PC tests `test_rests.py`), shown as ONCE + RESTS:
@@ -391,17 +391,26 @@ On Vamp's page, with a loop. Pictures of these screens: `app1/proto/vamp/preview
 - **VALUE wheel** (keys `0x3F`/`0x40`): the first turn, or a press, selects the part that plays (inverted box). Further
   turns select another one. While a part is selected, the one that plays has a dot above its letter instead of the
   underline.
-- **VALUE press**: the menu MOVE, DELETE, DUPLICATE, REVERSE, LENGTH; the wheel picks, a press does it.
+Words (the user, 2026-12-19): a **bar** is one letter of the chain (the code's "cell" or "part"), a
+**beat** one beat in it; a bar's number of beats is its **meter**, which LENGTH sets.
+
+- **VALUE press**: the menu MOVE, DELETE, DUPLICATE, REVERSE, LENGTH, PHASE; the wheel picks, a press does it.
   - MOVE: then each turn moves the part one place (`< MOVE >` at the bottom right); a press or EXIT ends it.
   - DELETE: the part goes. The only part can't (pop-up THE ONLY PART: DEL).
   - DUPLICATE: a copy right after it, which is then selected. Pop-up LOOP IS FULL at 16 parts or 448 notes.
   - REVERSE: its notes mirrored on the grid: the last step becomes the first; the player's timing around each step
     and notes between steps stay as they were. It gets a new letter unless it now equals another part.
-  - LENGTH (2026-12-18): the number of parts of the whole track. The wheel sets it (`< 3 BARS >` at the bottom
-    right, 1–16), a press does it, EXIT leaves it as it was. Shorter drops the parts at the end; longer repeats
-    the chain from its start (part 0, 1, ... again), as COPY does, so it sounds the same until something is
-    played into the new parts (my choice; empty new parts would be the other way). A part that plays past the
-    new end goes on as the part it would be in the shorter chain. LOOP IS FULL above 448 notes.
+  - LENGTH (2026-12-19, the user): the selected bar's beats, 1–16 (`<3 BEATS>` at the bottom right; the wheel
+    starts at its beats now), a press does it, EXIT leaves it. Only that bar: if its letter is shared it gets a
+    letter of its own, or that of a bar it now equals (same notes and the same beats). Shorter hides the notes past
+    the new end (they stay, and play again when the bar is longer again; a note an eighth of a beat early on the
+    new end counts as past it); longer adds empty beats. The bar that plays keeps playing; if it is now shorter
+    than what has played of it, it goes back by whole beats, so the beat stays where the other tracks have it.
+    Stored per letter (`vtrack.lbeats`, 0 = the track's `beats`); bar n no longer starts at `t0 + n x length`:
+    `t0` is the start of pass `first` (bar 0), and the bars' lengths add up (`pass_of`, `bar_start`).
+  - PHASE (2026-12-19, the user's "phase shift"): each wheel click moves the selected bar's notes a grid step later
+    (or earlier), round the bar: what passes its end comes in at its start. A press or EXIT ends it. The player's
+    timing around each step stays, as in REVERSE. Named PHASE because ROLL is Roland's button.
 - **EXIT** steps back: the menu, moving, the selection, and only then out of Vamp.
 - The part that plays when an edit comes goes on playing, wherever it moved; if it was deleted, the next one
   goes on from there. Every edit is one step of undo.

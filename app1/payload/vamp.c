@@ -399,6 +399,11 @@ static void popup(const char *text, int ms)
 #define TOAST_S 1.0f
 static void toast(const char *text)
 {
+    int i = 0;                          /* a copy: the texts offset_tick makes are on its stack */
+    for (; text[i] && i < (int)sizeof V->toast_text - 1; i++)
+        V->toast_text[i] = text[i];
+    V->toast_text[i] = 0;
+    text = V->toast_text;
     if (cpage_current() != &vamp_page) {
         popup(text, POPUP_MS);
         return;
@@ -615,10 +620,12 @@ static void vamp_tick(int ms)
     for (int k = 0; k < TRACKS; k++)
         sum = sum * 2 + (V->tracks[k].n != 0);
     if (cells) {
-        int pass = vamp_pass(now);
-        sum = sum * 31 + (uint32_t)(now - T->t0 - pass * T->length) / (uint32_t)(T->length / 64 + 1);
+        int32_t into;
+        int bar = vamp_bar_now(V->track, now, &into), pass = vamp_pass(now);
+        int32_t len = vamp_bar_len(V->track, bar);
+        sum = sum * 31 + (uint32_t)into / (uint32_t)(len / 64 + 1);
         sum = sum * 31 + (uint32_t)pass;
-        sum = sum * 31 + (uint32_t)T->length;
+        sum = sum * 31 + (uint32_t)T->length + 7u * (uint32_t)len + 3u * V->want_beats;
         sum = sum * 31 + (uint32_t)T->cells * 4 + V->recording * 2u + T->full;
         for (int i = 0; i < T->cells; i++)
             sum = sum * 31 + T->letters[i];
@@ -736,9 +743,8 @@ static void draw_settings(cpage_ctx *ctx)
 static void draw_loop(cpage_ctx *ctx, int cells)
 {
     int32_t now = vamp_loop_now();
-    int pass = vamp_pass(now), cell = (pass - T->first) % cells;
-    if (cell < 0)
-        cell += cells;
+    int32_t into;
+    int cell = vamp_bar_now(V->track, now, &into);
     int big = cells <= 4, row_n = cells > 8 ? 8 : cells;
     int w = big ? 28 : 16, h = big ? 21 : 13, line = big ? 18 : 9;
     int x0 = (GFX_W - row_n * w) / 2, y0 = big ? 22 : cells > 8 ? 17 : 26;
@@ -758,8 +764,8 @@ static void draw_loop(cpage_ctx *ctx, int cells)
         else if (i == cell)
             gfx_fill(ctx, cx - line / 2, y + h + 1, cx - line / 2 + line - 1, y + h + (cells > 8 ? 1 : 2));
     }
-    int32_t into = now - T->t0 - pass * T->length;
-    int x = (int)((cell * 64 + into / (T->length / 64 + 1)) * GFX_W / (cells * 64));
+    int32_t all = vamp_bars_before(V->track, cells), done = vamp_bars_before(V->track, cell) + into;
+    int x = all > 0 ? (int)((float)done * (float)GFX_W / (float)all) : 0;
     if (x > 0)                          /* how far the loop is */
         gfx_fill(ctx, 0, 54, x < GFX_W ? x - 1 : GFX_W - 1, 55);
 }
@@ -824,14 +830,14 @@ static void draw_listening(cpage_ctx *ctx)
 
 /* ---- sequence edit: the VALUE wheel selects a part, a press opens its menu ---- */
 
-enum { MENU_NONE, MENU_OPEN, MENU_MOVING, MENU_LENGTH };
-enum { ITEM_MOVE, ITEM_DELETE, ITEM_DUPLICATE, ITEM_REVERSE, ITEM_LENGTH, MENU_N };
-static const char *const menu_items[MENU_N] = {"MOVE", "DELETE", "DUPLICATE", "REVERSE", "LENGTH"};
-#define MENU_ROW 9
+enum { MENU_NONE, MENU_OPEN, MENU_MOVING, MENU_LENGTH, MENU_PHASE };
+enum { ITEM_MOVE, ITEM_DELETE, ITEM_DUPLICATE, ITEM_REVERSE, ITEM_LENGTH, ITEM_PHASE, MENU_N };
+static const char *const menu_items[MENU_N] = {"MOVE", "DELETE", "DUPLICATE", "REVERSE", "LENGTH", "PHASE"};
+#define MENU_ROW 8
 
 static void draw_menu(cpage_ctx *ctx)
 {
-    int x0 = 30, x1 = GFX_W - 31, y0 = 8;     /* covers the knob row while it is open */
+    int x0 = 30, x1 = GFX_W - 31, y0 = 6;     /* covers the knob row while it is open */
     gfx_color(ctx, GFX_OFF);
     gfx_fill(ctx, x0, y0, x1, y0 + 4 + MENU_ROW * MENU_N);
     gfx_color(ctx, GFX_ON);
@@ -850,8 +856,8 @@ static void draw_menu(cpage_ctx *ctx)
 
 static int playing_part(int cells)
 {
-    int cell = (vamp_pass(vamp_loop_now()) - T->first) % cells;
-    return cell < 0 ? cell + cells : cell;
+    (void)cells;
+    return vamp_bar_now(V->track, vamp_loop_now(), 0);
 }
 
 /* Hand an edit to SMPL_TASK; 0 while the one before isn't done yet */
@@ -886,8 +892,10 @@ static void edit_wheel(int dir)
         int i = V->item + dir;
         V->item = (uint8_t)(i < 0 ? 0 : i >= MENU_N ? MENU_N - 1 : i);
     } else if (V->menu == MENU_LENGTH) {
-        int n = V->want_cells + dir;
-        V->want_cells = (uint8_t)(n < 1 ? 1 : n > MAX_CELLS ? MAX_CELLS : n);
+        int n = V->want_beats + dir;
+        V->want_beats = (uint8_t)(n < 1 ? 1 : n > MAX_BEATS ? MAX_BEATS : n);
+    } else if (V->menu == MENU_PHASE) {
+        post_edit(EDIT_PHASE, dir);
     } else if (V->menu == MENU_MOVING) {
         int to = V->sel + dir;
         if (to >= 0 && to < cells && post_edit(EDIT_MOVE, dir))
@@ -909,22 +917,19 @@ static void edit_press(void)
     if (V->menu == MENU_NONE) {
         V->menu = MENU_OPEN;
         V->item = 0;
-    } else if (V->menu == MENU_MOVING) {
+    } else if (V->menu == MENU_MOVING || V->menu == MENU_PHASE) {
         V->menu = MENU_NONE;
-    } else if (V->menu == MENU_LENGTH) {        /* the number chosen */
-        int n = V->want_cells;
+    } else if (V->menu == MENU_LENGTH) {        /* the number chosen: the selected bar's beats */
         V->menu = MENU_NONE;
-        if (n == cells)
-            ;
-        else if (vamp_length_notes(n) > MAX_NOTES)
-            popup("LOOP IS FULL", POPUP_MS);
-        else if (post_edit(EDIT_LENGTH, n) && V->sel >= n)
-            V->sel = (uint8_t)(n - 1);
+        if (V->want_beats != vamp_bar_beats(V->track, V->sel))
+            post_edit(EDIT_LENGTH, V->want_beats);
     } else if (V->item == ITEM_MOVE) {
         V->menu = MENU_MOVING;
+    } else if (V->item == ITEM_PHASE) {
+        V->menu = MENU_PHASE;
     } else if (V->item == ITEM_LENGTH) {
         V->menu = MENU_LENGTH;
-        V->want_cells = (uint8_t)cells;
+        V->want_beats = (uint8_t)vamp_bar_beats(V->track, V->sel);
     } else {
         V->menu = MENU_NONE;
         if (V->item == ITEM_DELETE && cells == 1)
@@ -1007,9 +1012,7 @@ static uint32_t chrom_title(void)
         return 0;
     if (cells == 1 && V->tracks[k].n == 0)
         return 1u << 30 | (uint32_t)k << 16;        /* listening: just the track */
-    int cell = (vamp_pass(vamp_loop_now()) - V->tracks[k].first) % cells;
-    if (cell < 0)
-        cell += cells;
+    int cell = vamp_bar_now(k, vamp_loop_now(), 0);
     return 1u << 31 | (uint32_t)k << 16 | (uint32_t)cell << 8 | (uint32_t)cells;
 }
 
@@ -1097,10 +1100,12 @@ static void vamp_draw(cpage_ctx *ctx)
             gfx_text(ctx, 0, 58, buf);
             if (V->sel_on && V->menu == MENU_MOVING)
                 gfx_text_right(ctx, GFX_W - 1, 58, "< MOVE >");
+            else if (V->sel_on && V->menu == MENU_PHASE)
+                gfx_text_right(ctx, GFX_W - 1, 58, "< PHASE >");
             else if (V->sel_on && V->menu == MENU_LENGTH) {
-                char len[16], *q = put(len, "< ");
-                q = put_int(q, V->want_cells);
-                q = put(q, V->want_cells == 1 ? " BAR >" : " BARS >");
+                char len[16], *q = put(len, "<");     /* tight: "<16 BEATS>" clears the tracks */
+                q = put_int(q, V->want_beats);
+                q = put(q, V->want_beats == 1 ? " BEAT>" : " BEATS>");
                 *q = 0;
                 gfx_text_right(ctx, GFX_W - 1, 58, len);
             }
